@@ -7,6 +7,25 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Deprecated
+
+- **`learn`, `forecast` and the fitting adapters (`adapters.sklearn`, `adapters.venn_abers`,
+  `adapters.river`, `adapters.optuna`) moved to groundwork.** The fit side is `learn-kit`
+  (`learn_kit`, `learn_kit.forecast`, `learn_kit.adapters.*`); the scores and `learn.stats` are
+  `honesty-stats` (`honesty_stats.forecast`, `honesty_stats.agreement`, `honesty_stats.multitest`).
+  Both are released at groundwork tag `learn-kit-v0.1.0`. New code imports them. The copies here
+  are frozen at 1.35.0, bug fixes only, and stay importable without a warning until llm-ports folds
+  onto the groundwork packages. They stay because `evals` and `adapters.langfuse.labels` speak
+  their types, and llm-ports can require neither package: both load numpy, which the core must
+  not, and PyPI refuses a direct-reference requirement.
+
+### Added
+
+- **`tests/contract/test_moved_parity.py`** checks the frozen copies against their new homes. Every
+  public name must exist at its new home, and scores, agreement, FDR, gate verdicts, Platt,
+  `HedgeMap` and the pools must give the same outputs for the same inputs. The dev group installs
+  both groundwork packages from that one tag, as a dev-only dependency that is never a requirement.
+
 ## [1.35.0] - 2026-11-27
 
 ### Added
