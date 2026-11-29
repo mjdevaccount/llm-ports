@@ -53,6 +53,11 @@
   "tracer_trace"
  ],
  "llm_ports.adapters": [],
+ "llm_ports.adapters.claude_agent_sdk": [
+  "allowed_names",
+  "sdk_server",
+  "sdk_tools"
+ ],
  "llm_ports.adapters.genai_prices": [
   "GenaiPricesPricer"
  ],
@@ -172,6 +177,11 @@
   "classify_gateway",
   "cost_from_headers",
   "retry_hint_s"
+ ],
+ "llm_ports.adapters.mcp": [
+  "RequestHook",
+  "mcp_server",
+  "mcp_tools"
  ],
  "llm_ports.adapters.mlflow": [
   "MAX_MODEL_JSON",
@@ -366,6 +376,7 @@
   "roles",
   "schema",
   "stream",
+  "tools",
   "tracer_trace"
  ],
  "llm_ports.call.context": [
@@ -460,6 +471,14 @@
   "research",
   "research_schema",
   "without_analysis"
+ ],
+ "llm_ports.call.tools": [
+  "ToolHook",
+  "ToolRun",
+  "distinct",
+  "mark_untrusted",
+  "run_tool",
+  "sent_text"
  ],
  "llm_ports.evals": [
   "BOARD_EXAMPLES",

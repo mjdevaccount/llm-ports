@@ -140,3 +140,15 @@
 ::: llm_ports.adapters.mlflow.registry
     options:
       show_root_heading: false
+
+## `llm_ports.adapters.mcp`
+
+::: llm_ports.adapters.mcp
+    options:
+      show_root_heading: false
+
+## `llm_ports.adapters.claude_agent_sdk`
+
+::: llm_ports.adapters.claude_agent_sdk
+    options:
+      show_root_heading: false

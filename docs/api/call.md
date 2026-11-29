@@ -37,3 +37,9 @@
 ::: llm_ports.call.schema
     options:
       show_root_heading: false
+
+## `llm_ports.call.tools`
+
+::: llm_ports.call.tools
+    options:
+      show_root_heading: false

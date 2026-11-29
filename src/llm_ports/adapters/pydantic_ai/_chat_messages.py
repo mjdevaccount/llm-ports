@@ -18,9 +18,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
-from xml.sax.saxutils import quoteattr
 
 from llm_ports._extras import extra
+from llm_ports.call.tools import mark_untrusted
 from llm_ports.ports import Message, Part, ToolOutput
 
 with extra("pydantic-ai"):
@@ -71,8 +71,8 @@ class ToolRecord:
 
 
 def wrap_untrusted(name: str, content: str) -> str:
-    """The boundary marker around an untrusted tool output. A marker a system prompt can name, not a defence."""
-    return f'<tool_output name={quoteattr(name)} untrusted="true">\n{content}\n</tool_output>'
+    """The boundary marker around an untrusted tool output (`call.tools.mark_untrusted`)."""
+    return mark_untrusted(name, content)
 
 
 def _user(m: Message) -> ModelRequest:
