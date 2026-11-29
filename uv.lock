@@ -1534,6 +1534,15 @@ wheels = [
 ]
 
 [[package]]
+name = "honesty-stats"
+version = "0.1.0"
+source = { git = "https://github.com/mjdevaccount/groundwork?subdirectory=packages%2Fhonesty-stats&tag=learn-kit-v0.1.0#25d559338f842d05f88d257d33eb80050c0ac022" }
+dependencies = [
+    { name = "numpy" },
+    { name = "scipy" },
+]
+
+[[package]]
 name = "httpcore"
 version = "1.0.9"
 source = { registry = "https://pypi.org/simple" }
@@ -2106,6 +2115,22 @@ wheels = [
 ]
 
 [[package]]
+name = "learn-kit"
+version = "0.1.0"
+source = { git = "https://github.com/mjdevaccount/groundwork?subdirectory=packages%2Flearn-kit&tag=learn-kit-v0.1.0#25d559338f842d05f88d257d33eb80050c0ac022" }
+dependencies = [
+    { name = "honesty-stats" },
+]
+
+[package.optional-dependencies]
+all = [
+    { name = "optuna" },
+    { name = "river" },
+    { name = "scikit-learn" },
+    { name = "venn-abers" },
+]
+
+[[package]]
 name = "lettucedetect"
 version = "0.1.6"
 source = { registry = "https://pypi.org/simple" }
@@ -2324,11 +2349,13 @@ dev = [
     { name = "alembic" },
     { name = "genai-prices" },
     { name = "gepa" },
+    { name = "honesty-stats" },
     { name = "httpx" },
     { name = "httpx2" },
     { name = "hypothesis" },
     { name = "import-linter" },
     { name = "langfuse" },
+    { name = "learn-kit", extra = ["all"] },
     { name = "mlflow" },
     { name = "mlflow-skinny" },
     { name = "opentelemetry-sdk" },
@@ -2410,11 +2437,13 @@ dev = [
     { name = "alembic", specifier = ">=1.13" },
     { name = "genai-prices", specifier = ">=0.2.3" },
     { name = "gepa", specifier = ">=0.1.4" },
+    { name = "honesty-stats", git = "https://github.com/mjdevaccount/groundwork?subdirectory=packages%2Fhonesty-stats&tag=learn-kit-v0.1.0" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "httpx2", specifier = ">=2.12" },
     { name = "hypothesis", specifier = ">=6.170" },
     { name = "import-linter", specifier = ">=2.15" },
     { name = "langfuse", specifier = ">=5.0.2,<6" },
+    { name = "learn-kit", extras = ["all"], git = "https://github.com/mjdevaccount/groundwork?subdirectory=packages%2Flearn-kit&tag=learn-kit-v0.1.0" },
     { name = "mlflow", specifier = ">=3.18,<4" },
     { name = "mlflow-skinny", specifier = ">=3.18,<4" },
     { name = "opentelemetry-sdk", specifier = ">=1.30" },

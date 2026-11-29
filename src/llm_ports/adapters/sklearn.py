@@ -1,5 +1,8 @@
 """An isotonic `Calibrator` on scikit-learn (extra `[sklearn]`).
 
+Moved: groundwork's `learn-kit` (`learn_kit.adapters.sklearn`, tag `learn-kit-v0.1.0`). This copy is frozen at
+1.35.0, bug fixes only, until llm-ports folds onto it. New code imports the groundwork package.
+
 `IsotonicCalibrator` is a scikit-learn estimator: `fit(X, y, sample_weight=None)` runs
 `sklearn.isotonic.IsotonicRegression` and keeps its knots as a `forecast.PiecewiseLinear` in
 `map_`, so the fitted map is applied and stored without scikit-learn; `predict_proba(X)` reads it.

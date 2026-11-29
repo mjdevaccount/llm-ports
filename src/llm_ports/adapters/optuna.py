@@ -1,5 +1,8 @@
 """Tune a combiner's hyperparameters with Optuna, walk-forward (extra `[optuna]`).
 
+Moved: groundwork's `learn-kit` (`learn_kit.adapters.optuna`, tag `learn-kit-v0.1.0`). This copy is frozen at
+1.35.0, bug fixes only, until llm-ports folds onto it. New code imports the groundwork package.
+
 `tune(build, events, space)` splits the resolved events in time (`forecast.walk.holdout_start`):
 the tuner only ever sees the TRAIN events, those forecast before the holdout starts. Each trial
 builds a fresh combiner from its parameters (`build(params)`) and replays it over the train events

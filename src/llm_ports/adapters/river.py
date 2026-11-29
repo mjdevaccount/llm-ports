@@ -1,5 +1,8 @@
 """A learned `Combiner` on River's online logistic regression (extra `[river]`).
 
+Moved: groundwork's `learn-kit` (`learn_kit.adapters.river`, tag `learn-kit-v0.1.0`). This copy is frozen at
+1.35.0, bug fixes only, until llm-ports folds onto it. New code imports the groundwork package.
+
 `RiverLogitPool` regresses the outcome on each voice's log-odds, one feature per voice, plus a
 silent flag per voice it has heard before and that did not speak this time: a voice's silence
 can carry information. It learns one event at a time, so its weights follow drift without a

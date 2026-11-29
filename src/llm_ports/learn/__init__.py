@@ -1,5 +1,10 @@
 """The learning-loop core: labelled examples, one gate, one run ledger, one loop runner.
 
+Moved: the fit side is groundwork's `learn-kit` (`learn_kit`, tag `learn-kit-v0.1.0`) and `stats` is its
+`honesty-stats` (`honesty_stats.agreement`, `honesty_stats.multitest`). This copy is frozen at
+1.35.0, bug fixes only, until llm-ports folds onto them: `evals` and `adapters.langfuse.labels`
+speak these types, and the core stays free of numpy. New code imports the groundwork packages.
+
 Every learning loop is the same moves: read evidence, fit or measure, hold the result to a gate,
 and record the run. This package holds the parts that do not depend on what is learned:
 

@@ -135,6 +135,11 @@ dev = [
     "mlflow>=3.18,<4",
     "pluggy>=1.7",
     "hypothesis>=6.170",
+    # The new homes of `learn` / `forecast` and the fitting adapters, for the parity witness
+    # (tests/contract/test_moved_parity.py) only: dev-only, never a requirement (both load numpy, and
+    # PyPI refuses a direct reference). Pinned to ONE groundwork tag in [tool.uv.sources].
+    "learn-kit[all]",
+    "honesty-stats",
 ]
 docs = [
     "mkdocs-material>=9.8.0",
@@ -357,3 +362,9 @@ branch = true
 # The floor is the measured branch-coverage total; raise it when coverage rises, never lower it.
 fail_under = 98.0
 precision = 1
+
+# learn-kit and honesty-stats from ONE groundwork tag: uv resolves learn-kit's honesty-stats from
+# groundwork's workspace at that commit, so a second tag for honesty-stats would be a conflicting URL.
+[tool.uv.sources]
+learn-kit = { git = "https://github.com/mjdevaccount/groundwork", tag = "learn-kit-v0.1.0", subdirectory = "packages/learn-kit" }
+honesty-stats = { git = "https://github.com/mjdevaccount/groundwork", tag = "learn-kit-v0.1.0", subdirectory = "packages/honesty-stats" }

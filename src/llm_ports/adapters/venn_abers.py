@@ -1,5 +1,8 @@
 """A Venn-ABERS `Calibrator` (extra `[venn-abers]`), for voices with few resolved forecasts.
 
+Moved: groundwork's `learn-kit` (`learn_kit.adapters.venn_abers`, tag `learn-kit-v0.1.0`). This copy is frozen at
+1.35.0, bug fixes only, until llm-ports folds onto it. New code imports the groundwork package.
+
 Venn-ABERS (Vovk, Petej and Fedorova) fits two isotonic regressions per test point, one assuming
 each outcome, and returns the pair `(p0, p1)` that brackets the calibrated probability; its
 validity guarantee holds at any sample size, so it is the calibrator for a small history. The

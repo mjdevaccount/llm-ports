@@ -1,5 +1,10 @@
 """Forecasts: grade what a voice said would happen, calibrate it, combine voices.
 
+Moved: the fit side (`calibrate`, `platt`, `hedge`, `combine`, `_estimator`) is groundwork's
+`learn-kit` (`learn_kit.forecast`, tag `learn-kit-v0.1.0`) and the scoring side (`score`, `skill`, `walk`)
+its `honesty-stats` (`honesty_stats.forecast`). This copy is frozen at 1.35.0, bug fixes only,
+until llm-ports folds onto them. New code imports the groundwork packages.
+
 A voice is anything that asserts a future event: a model role, a human author transcribed by a
 model, an assembler. Each assertion is a `Forecast`; once the world settles it, a `Resolved`.
 The seams speak standard protocols, so outside models drop in unwrapped: calibrators and
