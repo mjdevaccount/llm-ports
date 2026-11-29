@@ -6,8 +6,6 @@ it here: the CLI binary the SDK bundles is never started.
 
 from __future__ import annotations
 
-import json
-from collections.abc import Mapping
 from typing import Any
 
 import mcp
@@ -16,7 +14,7 @@ import pytest
 from llm_ports.adapters.claude_agent_sdk import allowed_names, sdk_server, sdk_tools
 from llm_ports.adapters.mcp import mcp_server
 from llm_ports.call.tools import ToolRun
-from llm_ports.ports import Tool, ToolOutput
+from tests.adapters._tools import boom, echo
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -25,16 +23,8 @@ SCHEMA: dict[str, Any] = {
 }
 
 
-async def _echo(args: Mapping[str, Any]) -> ToolOutput:
-    return ToolOutput(content=json.dumps(dict(args), sort_keys=True))
-
-
-async def _raises(args: Mapping[str, Any]) -> ToolOutput:
-    raise ValueError("no such key")
-
-
-ECHO = Tool("echo", "Echo the arguments.", SCHEMA, _echo)
-BOOM = Tool("boom", "Always fails.", {"type": "object"}, _raises)
+ECHO = echo(SCHEMA)
+BOOM = boom({"type": "object"})
 
 
 async def _call(server: Any, name: str, args: dict[str, Any]) -> Any:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Mapping
 from typing import Any
 
 import mcp
@@ -13,7 +12,7 @@ from mcp.server.mcpserver import Context, MCPServer
 
 from llm_ports.adapters.mcp import mcp_server, mcp_tools
 from llm_ports.call.tools import ToolRun, mark_untrusted
-from llm_ports.ports import Tool, ToolOutput
+from tests.adapters._tools import boom, echo
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -30,16 +29,8 @@ SCHEMA: dict[str, Any] = {
 }
 
 
-async def _echo(args: Mapping[str, Any]) -> ToolOutput:
-    return ToolOutput(content=json.dumps(dict(args), sort_keys=True))
-
-
-async def _raises(args: Mapping[str, Any]) -> ToolOutput:
-    raise ValueError("no such key")
-
-
-ECHO = Tool("echo", "Echo the arguments.", SCHEMA, _echo)
-BOOM = Tool("boom", "Always fails.", {"type": "object", "properties": {}}, _raises)
+ECHO = echo(SCHEMA)
+BOOM = boom({"type": "object", "properties": {}})
 
 
 async def _call(server: Any, name: str, args: dict[str, Any]) -> Any:
@@ -87,7 +78,7 @@ async def test_a_handler_failure_is_an_error_result_not_a_protocol_error() -> No
 
 
 async def test_the_budget_and_the_marker_apply() -> None:
-    long = Tool("echo", "Echo.", SCHEMA, _echo)
+    long = echo(SCHEMA)
     res = await _call(mcp_server("t", [long], tool_output_chars=40), "echo", {"sym": "x" * 200})
     assert len(res.content[0].text) <= 40 and "chars omitted]" in res.content[0].text
     res = await _call(mcp_server("t", [long], mark=True), "echo", {"sym": "x"})
@@ -113,7 +104,7 @@ async def test_the_request_hook_sees_the_sdk_context_and_cannot_fail_the_call(
 
 async def test_a_property_named_like_the_context_parameter_is_still_an_argument() -> None:
     schema = {"type": "object", "properties": {"mcp_context": {"type": "string"}}}
-    res = await _call(mcp_server("t", [Tool("echo", "Echo.", schema, _echo)]), "echo", {"mcp_context": "v"})
+    res = await _call(mcp_server("t", [echo(schema)]), "echo", {"mcp_context": "v"})
     assert json.loads(res.content[0].text) == {"mcp_context": "v"}
 
 
