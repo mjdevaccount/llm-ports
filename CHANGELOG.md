@@ -7,6 +7,27 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-11-29
+
+### Added
+
+- **`adapters.claude_agent_sdk.AgentSdkChat` (ADR-0034)**: the `Chat` port over the Claude Agent
+  SDK's `query` loop. The request's tools are served through `sdk_server` (one `run_tool`
+  dispatch), and the SDK's messages become `TextDelta`, `ReasoningDelta`, `ToolCallStarted`,
+  `ToolCallFinished`, `StepFinished` and exactly one `Finished`. Only the request's tools may run:
+  built-ins off, `allowed_tools`, `dontAsk` and a `PreToolUse` deny hook (`RESERVED` lists the
+  options the adapter owns). The SDK keeps the session: the prompt is the last user message,
+  `settings` are per-call `ClaudeAgentOptions` fields (`resume`), and the session id is
+  `Generated.stamp["session_id"]`. Every ending is a named outcome: a run with no result is
+  `malformed_response` (`in_stream` once output started), a CLI exit is `server` with
+  `provider_code="exit_code=N"`, and `error_max_turns` is `truncated` / `max_steps`. Usage and cost
+  are the result's. It passes `check_chat`.
+
+### Changed
+
+- `adapters.claude_agent_sdk` is a package (`_tools`, `_chat`); its import path and its 1.36 names
+  are unchanged.
+
 ## [1.36.0] - 2026-11-28
 
 ### Added
