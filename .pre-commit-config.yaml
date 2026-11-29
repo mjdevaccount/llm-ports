@@ -22,6 +22,8 @@ repos:
       # The entry is one verbose regex (`(?x)`: whitespace ignored, so a literal space is `\ `);
       # the YAML folds it onto one line, so it carries no `#` comment. Selftest, must fire on a
       # planted fixture and stay quiet on near-misses: tests/contract/test_vocabulary_gate.py.
+      # Account paths: only the public repos this one names on purpose (itself, ci-kit, and the
+      # groundwork libraries its dev group pins for the moved-module parity test).
       - id: no-market-vocabulary
         name: no market or deployment vocabulary in published files
         language: pygrep
@@ -35,7 +37,7 @@ repos:
           | trade[-_.](data|ui|infra|quant|cascade) | (edge|home)[-_](host|ci|platform)
           | (put|call)[\ _-]walls? | llm[-_]box | matt-?pc | te_dex | finance[-_]ops
           | work-timeline | estate-roadmap)(?-i:(?![a-z])))
-          | mjdevaccount/(?!(llm-ports|ci-kit)(?![\w-]))
+          | mjdevaccount/(?!(llm-ports|ci-kit|groundwork)(?![\w-]))
         files: ^(src/llm_ports/|docs/|tests/|examples/|README\.md$|CHANGELOG\.md$|CONTRIBUTING\.md$|CLAUDE\.md$|mkdocs\.yml$|pyproject\.toml$)
         exclude: ^tests/fixtures/vocabulary/planted\.txt$
         types: [text]

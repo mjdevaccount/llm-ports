@@ -36,6 +36,7 @@ NEAR_MISSES = (
     "narrow it down",
     "https://github.com/mjdevaccount/llm-ports and mjdevaccount/ci-kit",
     "see mjdevaccount/llm-ports.",
+    "git+https://github.com/mjdevaccount/groundwork@learn-kit-v0.1.0",
     "## [1.32.0] - 2026-11-27",
     "-19.8B of flow",
 )
@@ -57,7 +58,7 @@ def _run(path: Path) -> int:
 
 def test_the_planted_fixture_goes_red_on_every_line(tmp_path: Path) -> None:
     lines = (ROOT / PLANTED).read_bytes().splitlines()
-    assert len(lines) == 55, "one line per refused term: add a line when the list grows"
+    assert len(lines) == 56, "one line per refused term: add a line when the list grows"
     assert _run(ROOT / PLANTED) == 1, "MUST FIRE: the planted fixture passed the gate"
     # pygrep compiles the entry as bytes with no flags; each line alone must be a finding
     for i, line in enumerate(lines):
