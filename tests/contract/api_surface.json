@@ -54,6 +54,9 @@
  ],
  "llm_ports.adapters": [],
  "llm_ports.adapters.claude_agent_sdk": [
+  "AgentSdkChat",
+  "QueryFn",
+  "RESERVED",
   "allowed_names",
   "sdk_server",
   "sdk_tools"
