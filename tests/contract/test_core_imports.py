@@ -18,12 +18,15 @@ import pytest
 from llm_ports import _extras
 
 VENDORS = (
+    "claude_agent_sdk",
     "genai_prices",
     "gepa",
     "httpx",
     "httpx2",
     "langfuse",
     "lettucedetect",
+    "mcp",
+    "mcp_types",
     "numpy",
     "openai",
     "opentelemetry",
@@ -46,10 +49,12 @@ VENDORS = (
 NEEDS_AN_EXTRA = ("llm_ports.adapters", "llm_ports.testing.langfuse", "llm_ports.testing.pytest_plugin")
 #: Each adapter, the extra that installs it, and the vendor module its import needs first.
 ADAPTERS = {
+    "llm_ports.adapters.claude_agent_sdk": ("agent-sdk", "claude_agent_sdk"),
     "llm_ports.adapters.genai_prices": ("prices", "genai_prices"),
     "llm_ports.adapters.gepa": ("gepa", "gepa"),
     "llm_ports.adapters.http": ("http", "httpx"),
     "llm_ports.adapters.langfuse": ("langfuse", "langfuse"),
+    "llm_ports.adapters.mcp": ("mcp", "mcp"),
     "llm_ports.adapters.mlflow": ("mlflow", "mlflow"),
     "llm_ports.adapters.optuna": ("optuna", "optuna"),
     "llm_ports.adapters.otel": ("otel", "opentelemetry"),

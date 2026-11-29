@@ -7,6 +7,34 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.36.0] - 2026-11-28
+
+### Added
+
+- **One tool list, every agent runtime (ADR-0033).** `call.tools.run_tool` is the one dispatch for
+  a `ports.Tool` call: its timeout, the never-raise error output, the middle cut to the output
+  budget, and a per-call hook (`on_call`) that receives a `ToolRun` (name, args, output, duration,
+  chars removed, runtime). `mark_untrusted` and `sent_text` build the text a runtime sends.
+- **`adapters.mcp` (extra `[mcp]`)**: `mcp_tools(tools)` projects a `Tool` list onto the MCP
+  Python SDK's `MCPServer` tools, and `mcp_server(name, tools)` builds the server. `tools/list`
+  advertises each declared schema verbatim. Arguments are coerced to their JSON types and a
+  missing required one is refused before dispatch, and an optional null is left out. A handler
+  failure is an `isError` result, never a protocol error. `on_request(name, context)` sees the
+  SDK `Context` of each call.
+- **`adapters.claude_agent_sdk` (extra `[agent-sdk]`, not in `all`: the wheel bundles its CLI)**:
+  `sdk_tools(tools)` projects the same list onto `SdkMcpTool`, `sdk_server(name, tools)` wraps it
+  in the SDK's in-process MCP server, and `allowed_names(server, tools)` spells the
+  `mcp__<server>__<tool>` names for `allowed_tools`.
+- **`tests/contract/test_moved_parity.py`** checks the frozen copies against their new homes. Every
+  public name must exist at its new home, and scores, agreement, FDR, gate verdicts, Platt,
+  `HedgeMap` and the pools must give the same outputs for the same inputs. The dev group installs
+  both groundwork packages from that one tag, as a dev-only dependency that is never a requirement.
+
+### Changed
+
+- **The pydantic-ai `Chat` adapter dispatches its tools through `call.tools.run_tool`.** The
+  error texts, the budget cut and the truncation warning are unchanged.
+
 ### Deprecated
 
 - **`learn`, `forecast` and the fitting adapters (`adapters.sklearn`, `adapters.venn_abers`,
@@ -18,13 +46,6 @@ All notable changes to this project are documented here. The format is based on
   onto the groundwork packages. They stay because `evals` and `adapters.langfuse.labels` speak
   their types, and llm-ports can require neither package: both load numpy, which the core must
   not, and PyPI refuses a direct-reference requirement.
-
-### Added
-
-- **`tests/contract/test_moved_parity.py`** checks the frozen copies against their new homes. Every
-  public name must exist at its new home, and scores, agreement, FDR, gate verdicts, Platt,
-  `HedgeMap` and the pools must give the same outputs for the same inputs. The dev group installs
-  both groundwork packages from that one tag, as a dev-only dependency that is never a requirement.
 
 ## [1.35.0] - 2026-11-27
 

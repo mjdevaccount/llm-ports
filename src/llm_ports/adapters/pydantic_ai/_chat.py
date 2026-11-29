@@ -57,7 +57,7 @@ from llm_ports.adapters.pydantic_ai._chat_messages import (
 from llm_ports.adapters.pydantic_ai._classify import classify_failure
 from llm_ports.adapters.pydantic_ai._core import WIRE, AdapterCore, build_agent, call_settings, settled
 from llm_ports.adapters.pydantic_ai._result import finish_of, unsupported, usage_of
-from llm_ports.call.context import cut_middle
+from llm_ports.call.tools import run_tool
 from llm_ports.ports import (
     Answered,
     CallWarning,
@@ -206,22 +206,6 @@ def _retries(messages: Sequence[ModelMessage]) -> int:
     return n
 
 
-async def _invoke(tool: Tool, args: dict[str, Any]) -> ToolOutput:
-    """Run one handler under its timeout; an exception or a timeout is an error result, never a raise."""
-    try:
-        async with asyncio.timeout(tool.timeout_s):
-            out = await tool.handler(args)
-    except TimeoutError:
-        return ToolOutput(content=f"TimeoutError: tool {tool.name!r} ran past {tool.timeout_s:g} s", is_error=True)
-    except Exception as exc:
-        return ToolOutput(content=f"{type(exc).__name__}: {exc}", is_error=True)
-    if not isinstance(out, ToolOutput):
-        return ToolOutput(
-            content=f"TypeError: tool {tool.name!r} returned {type(out).__name__}, not ToolOutput", is_error=True
-        )
-    return out
-
-
 def _required_check(tool: Tool) -> Callable[..., Any]:
     required = tuple(r for r in tool.parameters.get("required", ()) if isinstance(r, str))
 
@@ -355,22 +339,19 @@ class PydanticAIChat(AdapterCore[ChatRequest], Chat):
 
     def _tool(self, tool: Tool, req: ChatRequest, run: _Run) -> AITool[None]:
         budget = tool.max_output_chars if tool.max_output_chars is not None else req.tool_output_chars
-        loop = asyncio.get_running_loop()
 
         async def call(ctx: RunContext[None], **args: Any) -> str:
-            started = loop.time()
-            out = await _invoke(tool, args)
-            removed = 0
-            if budget is not None:
-                text, removed = cut_middle(out.content, budget)
-                out = replace(out, content=text) if removed else out
+            done = await run_tool(tool, args, max_output_chars=req.tool_output_chars, runtime="chat")
+            out = done.output
             run.tools[ctx.tool_call_id or tool.name] = ToolRecord(
-                out, removed > 0, loop.time() - started, tool.untrusted_output
+                out, done.truncated, done.duration_s, tool.untrusted_output
             )
-            if removed:
+            if done.truncated:
                 run.warnings.append(
                     CallWarning(
-                        "clamped", f"tool:{tool.name}", f"tool output cut to {budget} chars ({removed} omitted)"
+                        "clamped",
+                        f"tool:{tool.name}",
+                        f"tool output cut to {budget} chars ({done.chars_removed} omitted)",
                     )
                 )
             sent = wrap_untrusted(tool.name, out.content) if tool.untrusted_output else out.content

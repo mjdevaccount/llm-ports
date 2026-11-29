@@ -1,6 +1,6 @@
 [project]
 name = "llm-ports"
-version = "1.35.0"
+version = "1.36.0"
 description = "Thin Protocols for LLM work (Generator, Embedder, Reranker, Tracer, PromptSource, Judge, ...) and the one call path around them: roles from a tier table, prompt packs with a frozen content sha, per-call graders, named outcomes. Frameworks live behind the ports; pydantic-ai is the first adapter."
 readme = "README.md"
 license = "MIT"
@@ -89,9 +89,15 @@ mlflow = ["mlflow-skinny>=3.18,<4", "sqlalchemy>=2.0", "alembic>=1.13"]
 # `adapters.pluggy` (action packs and provider kinds from other distributions, found by entry
 # point). `llm_ports.market` and `llm_ports.call.providers` themselves are core and need no extra.
 market = ["pluggy>=1.7"]
+# `adapters.mcp`: a list of `ports.Tool` served as an MCP server (the SDK's `MCPServer`), one
+# dispatch per call (timeout, middle cut, never-raise error result, call hook).
+mcp = ["mcp>=2.3"]
+# `adapters.claude_agent_sdk`: the same list as in-process tools for the Claude Agent SDK. Not in
+# `all`: the SDK wheel bundles its CLI binary, which a caller that serves tools only over MCP never needs.
+agent-sdk = ["claude-agent-sdk>=0.2.189"]
 # Every extra but `lettucedetect` (its model weighs hundreds of MB) and the `forecast` four (the
 # numpy/scipy/pandas stack, which a caller that only calls models never needs).
-all = ["llm-ports[pydantic-ai,http,evals,prices,langfuse,otel,sql,gepa,market]"]
+all = ["llm-ports[pydantic-ai,http,evals,prices,langfuse,otel,sql,gepa,market,mcp]"]
 
 [build-system]
 requires = ["hatchling"]
@@ -135,6 +141,8 @@ dev = [
     "mlflow>=3.18,<4",
     "pluggy>=1.7",
     "hypothesis>=6.170",
+    "mcp>=2.3",
+    "claude-agent-sdk>=0.2.189",
     # The new homes of `learn` / `forecast` and the fitting adapters, for the parity witness
     # (tests/contract/test_moved_parity.py) only: dev-only, never a requirement (both load numpy, and
     # PyPI refuses a direct reference). Pinned to ONE groundwork tag in [tool.uv.sources].
@@ -242,12 +250,14 @@ id = "adapter-independence"
 name = "adapters do not import each other"
 type = "independence"
 modules = [
+    "llm_ports.adapters.claude_agent_sdk",
     "llm_ports.adapters.genai_prices",
     "llm_ports.adapters.gepa",
     "llm_ports.adapters.http",
     "llm_ports.adapters.langfuse",
     "llm_ports.adapters.lettucedetect",
     "llm_ports.adapters.litellm_proxy",
+    "llm_ports.adapters.mcp",
     "llm_ports.adapters.mlflow",
     "llm_ports.adapters.optuna",
     "llm_ports.adapters.otel",
@@ -279,11 +289,14 @@ source_modules = [
     "llm_ports.rag",
 ]
 forbidden_modules = [
+    "claude_agent_sdk",
     "gepa",
     "httpx",
     "httpx2",
     "langfuse",
     "lettucedetect",
+    "mcp",
+    "mcp_types",
     "mlflow",
     "numpy",
     "opentelemetry",
@@ -351,6 +364,8 @@ ignore_names = [
     "__call__", "waited_s", "exhaustive",
     # pytest reads it by name (the root conftest turns on `pytester`)
     "pytest_plugins",
+    # `inspect.signature` reads it (adapters.mcp gives a dispatcher the declared arguments)
+    "__signature__",
 ]
 
 [tool.coverage.run]
