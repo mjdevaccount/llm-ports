@@ -424,7 +424,53 @@ UNVERIFIED here. It is the first decision the plan needs.
 
 ## 8. Plan
 
-*To be completed once section 6 is in.*
+Five phases. Each is one or more pull requests that ship on their own; a later phase does not
+block an earlier one. Numbers in brackets are the ranks in section 1.
+
+**Phase 0: decide (no code).**
+
+- Where grounding code lives after the migration (section 7). Everything in phases 2 and 3 is
+  placed by this answer.
+- What a gate means on the conversation path (section 2.3). One ADR.
+
+**Phase 1: stop the wrong passes.** Small, independent fixes, each with a test that fails first.
+
+- [1] An unevidenced `supported` or `derived` verdict abstains. Report the agreement figures on
+  the gold set before and after in the pull request.
+- [2] The grader input is the system text plus the prompt.
+- [8] Templates render in a sandboxed environment; the pin tests prove the bytes do not move.
+- [10] `on_scores` and `on_ok` are guarded; an `admit` hook that raises refuses.
+- [12] The conversation loop is bounded by the deadline.
+- [9] A wider number-word list for digit-free grammars; the README sentence is corrected.
+- [16] `evals.claims` stops importing the frozen copy.
+- [15], [17] and section 2.14: limits written into ADR-0003 and the docstrings; the trim loop.
+
+**Phase 2: one fact table, then citations.**
+
+- [6] `grounding.Fact` and its three projections. An ADR, because three public shapes converge.
+- [3] The conversation path grades against the whole turn, then gains the final-answer gate
+  phase 0 decided.
+- [4] `rag.cite`: the id-enum schema, `GenerateCiter`, verification through a `Grounder` chain,
+  rendering and its inverse check. Chunk identity and offsets from `rag.chunking`.
+- [14] The print gate's `unsupported` refusal.
+
+**Phase 3: the linked path.**
+
+- [5] `call.grounded`, built on phase 2. Its guide replaces the hand-wiring the slots guide shows
+  today, and its example asserts every stage's refusal.
+- [13] Claim judging with bounded concurrency.
+
+**Phase 4: control and retrieval.**
+
+- [7] Log probabilities, typed sampling, direct grammar output, self-consistency, in the order of
+  section 5. Each adds a capability word, so each is also a model-table change.
+- [11] Rank fusion, the context packer, a reference `Retriever`, the wider metrics. A store
+  adapter is a new optional extra and a separate decision.
+
+What watches each fix once it ships: every item in phase 1 changes a number a consumer already
+records (abstention rate, grader failure rate, the `llm_hook_failed` event, timeouts by phase).
+The pull request for each names the number and the direction it should move, so a fix that did
+nothing is visible in the consumer's own telemetry.
 
 ## 9. Not covered
 

@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `docs/design/ASSESSMENT-2026-11.md`: a functional assessment of the library at 1.37.0. Ranked
+  defects and gaps with their evidence, what retrieval offers for citations and what it does not,
+  the proposed single grounded-generation path, and the plan. No code changed.
+
 ## [1.37.0] - 2026-11-29
 
 ### Added
