@@ -43,7 +43,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: every setup-uv step pins one exact, Renovate-annotated uv (ci-setup-uv)
+        # No `version:` = setup-uv fetches a versions manifest every job, before its tool cache;
+        # a slow hop failed unrelated jobs (`fetch failed`, 2026-11-30). ci-kit owns the rule and
+        # its must-fire tests (tests/test_setup_uv_must_fire.py); exit 2 if it finds no step.
+        uses: mjdevaccount/ci-kit@v1
+        with:
+          tool: ci-setup-uv
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          download-from-astral-mirror: false
+          # renovate: datasource=github-releases depName=astral-sh/uv
+          version: "0.13.10"   # exact = no manifest fetch; a tool-cache hit = no network
       - run: uv sync --frozen --group lint
       - name: ruff check
         run: uv run --no-sync ruff check --output-format=github .
@@ -71,6 +82,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          download-from-astral-mirror: false
+          # renovate: datasource=github-releases depName=astral-sh/uv
+          version: "0.13.10"   # exact = no manifest fetch; a tool-cache hit = no network
       - run: uv sync --frozen --group types
       - name: mypy --strict
         run: uv run --no-sync mypy
@@ -97,6 +112,9 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          download-from-astral-mirror: false
+          # renovate: datasource=github-releases depName=astral-sh/uv
+          version: "0.13.10"   # exact = no manifest fetch; a tool-cache hit = no network
           python-version: ${{ matrix.python }}
       - run: uv sync --frozen
       - name: pytest
@@ -121,6 +139,9 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          download-from-astral-mirror: false
+          # renovate: datasource=github-releases depName=astral-sh/uv
+          version: "0.13.10"   # exact = no manifest fetch; a tool-cache hit = no network
           python-version: "3.12"
       # `all` is every extra but lettucedetect, which pulls torch; its tests run over a stub detector.
       - run: uv venv
@@ -141,6 +162,9 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          download-from-astral-mirror: false
+          # renovate: datasource=github-releases depName=astral-sh/uv
+          version: "0.13.10"   # exact = no manifest fetch; a tool-cache hit = no network
           python-version: "3.12"
       # A plain (non-editable) install, so the test imports the wheel's package, not the checkout.
       - run: uv venv
@@ -162,6 +186,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          download-from-astral-mirror: false
+          # renovate: datasource=github-releases depName=astral-sh/uv
+          version: "0.13.10"   # exact = no manifest fetch; a tool-cache hit = no network
       - run: uv build
       - name: twine check
         run: uv run --frozen --only-group lint twine check --strict dist/*
@@ -178,6 +206,9 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          download-from-astral-mirror: false
+          # renovate: datasource=github-releases depName=astral-sh/uv
+          version: "0.13.10"   # exact = no manifest fetch; a tool-cache hit = no network
           enable-cache: false # this job's output is what a tag publishes
       - run: uv sync --frozen --group docs
       - name: mkdocs build --strict

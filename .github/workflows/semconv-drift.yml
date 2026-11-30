@@ -31,6 +31,9 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          download-from-astral-mirror: false
+          # renovate: datasource=github-releases depName=astral-sh/uv
+          version: "0.13.10"   # exact = no manifest fetch; a tool-cache hit = no network
           python-version: "3.13"
       - run: uv sync --no-dev
       - name: diff the pinned names against HEAD
