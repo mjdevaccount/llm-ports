@@ -582,6 +582,33 @@ Checked on 2026-11-29 against the local groundwork checkout at `02ee900`.
 The target layout of the migration was not found written down in either repository and is
 UNVERIFIED here. It is the first decision the plan needs.
 
+### 7.1 Lift, do not design: what a consumer already runs
+
+A read of one production consumer on 2026-11-29 found that several gaps in sections 3 to 5 are
+already implemented there, in application code, wrapped around application specifics. The
+consumer keeps the path-level list in its own planning notes; what matters here is the shape of
+each, because the library should lift a shape that has run in production before it designs one.
+
+| Gap in this document | What the consumer already has | Re-checked here |
+|---|---|---|
+| A `Citer` (section 3, item 1) | A `Citer` over its own `generate`: no chunks means no call; a per-call schema in which only the given chunk ids can be written; a validator and one re-ask; problems reported on the answer, never hidden; then each claim through a `Grounder`, failing soft. It writes the length cap inside the pattern, because a grammar-constrained server drops a separate maximum length when a pattern is set. | yes, read in full |
+| One fact table (2.6) | One frozen fact type: id under the slot id law, family, source, kind, numeric or text value, rendered text, timestamp, link. A collector that turns a missing or old source into an explicit "stale" fact, so the model sees a dark input instead of a quiet one. A hash over the rendered table and a baseline of the previous table's values. | yes, read in full |
+| The grounded path (section 4) | Three hand-wired copies of the seven stages, with a verdict vocabulary, scores for re-asks, dropped claims and belt hits, and a verifier variant in which a template stands unless a restyle passes shape and the number law. | no |
+| A `Retriever` and fusion (section 3, item 6) | Embed, a hybrid reciprocal-rank pool wider than k, rerank to k, fall back to pool order on any rerank failure, and a guard for a reranker that returns one score for everything. Fusion is in the store's query today. | no |
+| Citation grammar helper (section 3) | Closed-choice grammar builders: a literal of ids, a union of variants, a bounded pattern. Defined twice in the consumer. | no |
+| Quote verification (section 3) | Keep an extracted item only if its quote is verbatim in the source and its value is in the quote by value, each abstention counted by name. | no |
+| Self-consistency (section 5, item 4) | Two seeded samples of one role, merged field by field, abstaining where they disagree. | no |
+
+Also found there and not in sections 3 to 5: a scheduled replay of a gold set through the
+deployed judge whose trust is read only from a measurement taken under the current configuration
+identity; a tool roster with an approval-token store; a spend cap beside the call cap; the server
+half of the library's own grounder client; and two local overrides of library graders, one of
+which (an echo check that blanks links before splitting sentences) is a library fix.
+
+Consequence for the plan: phases 2 and 3 are lifts. Each is two pull requests, the library gaining
+the generic core with its own tests, then the consumer deleting its copy. A lift is not finished
+until the consumer's module is gone or is a re-export.
+
 ## 8. Plan
 
 Five phases. Each is one or more pull requests that ship on their own; a later phase does not
