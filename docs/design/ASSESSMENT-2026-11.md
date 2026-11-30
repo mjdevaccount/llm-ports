@@ -93,8 +93,9 @@ ungrounded"), and it is right that code never *fails* a claim, but an unevidence
 should abstain, not pass: `aggregate` already turns a case whose material claims all abstained
 into `unjudgeable` (`claim_judge.py:285`), which is the honest reading.
 
-Fix: in `read_verdict`, a `supported` verdict with no quote and no fact id abstains; a `derived`
-verdict with no fact id abstains. Measure the change on the gold set before and after
+Fixed by ADR-0035: on a `grounding` question, a `supported` or `derived` verdict with neither a
+quote nor a fact id abstains. A `contradiction` question's `consistent` asserts an absence, which
+no fact shows, so it still needs no evidence. Measure the change on the gold set before and after
 (`claims.agreement`): the abstention rate will rise, and that rise is the size of the problem.
 
 ### 2.2 `numbers_from_inputs` does not read the system text (CONFIRMED, probe 5)

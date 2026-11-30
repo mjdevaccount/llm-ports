@@ -13,6 +13,15 @@ All notable changes to this project are documented here. The format is based on
   defects and gaps with their evidence, what retrieval offers for citations and what it does not,
   the proposed single grounded-generation path, and the plan. No code changed.
 
+### Fixed
+
+- **`evals.claim_judge.read_verdict` no longer passes an evidence-free verdict (ADR-0035).** On a
+  `grounding` question, a `supported` or `derived` verdict with neither a quote nor a fact id is
+  `abstained`, where it was `judged`. A judge that answered `supported` to every claim and cited
+  nothing passed every case; that case is now `unjudgeable`. A `contradiction` question's
+  `consistent` is unchanged. Expect `outcome:abstained` to rise by the share of grounded verdicts
+  that cited nothing, and re-measure agreement before relying on the judge's pass rate.
+
 ## [1.37.0] - 2026-11-29
 
 ### Added

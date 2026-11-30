@@ -87,6 +87,25 @@ class TestReadVerdict:
         v = cj.read_verdict(_ask(), {"label": "contradicted", "quote": ""}, evidence=INVOICE, checker="m")
         assert v.label is None and v.outcome == "abstained"
 
+    def test_a_grounded_label_with_no_evidence_abstains_on_a_grounding_question(self) -> None:
+        for label in ("supported", "derived"):
+            for raw in ({"label": label}, {"label": label, "quote": " . ", "fact_ids": []}):
+                v = cj.read_verdict(_ask(), raw, evidence=INVOICE, checker="m")
+                assert (v.label, v.outcome) == (None, "abstained") and "no evidence" in v.reason
+        cited = cj.read_verdict(_ask(), {"label": "derived", "fact_ids": ["F2"]}, evidence=INVOICE, checker="m")
+        assert (cited.label, cited.outcome) == ("derived", "judged")
+
+    def test_consistent_needs_no_evidence_on_a_contradiction_question(self) -> None:
+        ask = _ask("status", "overdue", question="contradiction", kind="classify")
+        v = cj.read_verdict(ask, {"label": "consistent", "quote": "", "fact_ids": []}, evidence=INVOICE, checker="m")
+        assert (v.label, v.outcome) == ("derived", "judged")
+
+    async def test_a_judge_that_supports_everything_and_cites_nothing_is_unjudgeable(self) -> None:
+        policy = cj.Policy(kind_of=lambda _l: "free")
+        judge = ScriptedJudge(lambda a: {"label": "supported", "quote": "", "fact_ids": []})
+        r = await cj.grade(json.dumps({"a": "x1", "b": "x2"}), "nothing", judge=judge, policy=policy)
+        assert r.label == "unjudgeable" and {v.outcome for v in r.verdicts} == {"abstained"}
+
     def test_no_known_label_could_not_run(self) -> None:
         for raw in ({"label": "maybe"}, None, "text"):
             assert cj.read_verdict(_ask(), raw, evidence=INVOICE, checker="m").outcome == "could_not_run"
@@ -151,12 +170,12 @@ class TestGrade:
 
     async def test_immaterial_claims_are_skipped_material_go_first_and_the_cap_holds(self) -> None:
         policy = cj.Policy(kind_of=lambda _l: "free", material_of=lambda lf: lf.path != "a")
-        judge = ScriptedJudge(lambda a: {"label": "derived"})
+        judge = ScriptedJudge(lambda a: {"label": "derived", "fact_ids": ["F1"]})
         reply = json.dumps({"a": "x1", "b": "x2", "c": "x3"})
         r = await cj.grade(reply, "nothing", judge=judge, policy=policy, cap=1)
         assert [a.path for a in judge.asked] == ["b"]
         assert {v.path: v.outcome for v in r.verdicts} == {"a": "skipped", "b": "judged", "c": "skipped"}
-        judge2 = ScriptedJudge(lambda a: {"label": "derived"})
+        judge2 = ScriptedJudge(lambda a: {"label": "derived", "fact_ids": ["F1"]})
         await cj.grade(reply, "nothing", judge=judge2, policy=policy, judge_immaterial=True)
         assert [a.path for a in judge2.asked] == ["b", "c", "a"]
 

@@ -14,7 +14,8 @@ much less (ADR-0031):
    absence of a sentence saying "the class is X" is no evidence against it. Every other claim is
    asked the four-label question (`claims.LABELS`).
 4. A verdict is held to its evidence (`read_verdict`): a quote that is not in the facts, or a
-   `contradicted` with no quote, abstains instead of failing the case.
+   `contradicted` with no quote, abstains instead of failing the case; a grounded answer to a
+   `grounding` question that cites nothing abstains instead of passing it (ADR-0035).
 5. `aggregate` applies the ADR-0029 rule: a case fails when a material claim is `not_in_input`
    or `contradicted`.
 
@@ -159,7 +160,12 @@ def read_verdict(ask: Ask, value: Any, *, evidence: str, checker: str) -> ClaimV
 
     `consistent` reads as `derived`. A quote that is not in `evidence` (ends trimmed of spaces,
     dots and quote marks), or a `contradicted` with an empty quote, abstains: a fail must point at
-    the fact that refutes the claim. A reply with no known label is `could_not_run`.
+    the fact that refutes the claim. On a `grounding` question, a `supported` or `derived` with
+    neither a quote nor a fact id abstains too: a pass must point at what grounds the claim. A
+    `contradiction` question's `consistent` needs no evidence, since no fact shows an absence.
+    A reply with no known label is `could_not_run`.
+
+    Rationale: ADR-0035.
 
     Args:
         ask: The claim asked about.
@@ -186,6 +192,9 @@ def read_verdict(ask: Ask, value: Any, *, evidence: str, checker: str) -> ClaimV
         return ClaimVerdict(
             ask.path, None, "abstained", checker, ask.material, "abstained: contradicted, no quote", ids
         )
+    if ask.question == "grounding" and label in GROUNDED and not core and not ids:
+        why = f"abstained: {label}, no evidence (no quote and no fact id)"
+        return ClaimVerdict(ask.path, None, "abstained", checker, ask.material, why)
     return ClaimVerdict(ask.path, label, "judged", checker, ask.material, reason, ids, quote)
 
 

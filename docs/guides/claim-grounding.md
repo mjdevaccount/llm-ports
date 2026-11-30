@@ -68,8 +68,9 @@ asks it about one claim at a time, and only about the claims code cannot settle 
 4. Each remaining claim gets one call. A `classify` value or a stated absence is asked only
    whether a fact contradicts it (`question_for`); everything else gets the four labels. The
    grammar (`verdict_schema`) asks for the cited ids and the quote before the label.
-5. `read_verdict` abstains on a quote that is not in the facts, and on a `contradicted` with no
-   quote. `aggregate` applies the case rule; `CaseRuling.counts()` says how many claims code
+5. `read_verdict` abstains on a quote that is not in the facts, on a `contradicted` with no
+   quote, and on a `supported` or `derived` answer to a grounding question that cites neither a
+   quote nor a fact id. `aggregate` applies the case rule; `CaseRuling.counts()` says how many claims code
    settled, the judge ruled and the judge abstained on.
 
 The consumer's contract is a `Policy`: `kind_of` (its field map), `material_of`, `question_of`,
