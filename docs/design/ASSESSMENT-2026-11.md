@@ -21,8 +21,8 @@ has to write for itself today.
 Scope: every module under `src/llm_ports/` except the frozen copies of `learn` and `forecast`
 (moved to groundwork; only their inbound imports were checked). The core (`ports`, `call`,
 `grounding`, `rag`, `provenance`, `prompts`, `evals` claim path) was read directly. The adapters,
-`observability`, `market` and the `testing` kit were read by two delegated reviewers whose
-findings were then spot-checked; those sections say so.
+`observability`, `market` and the `testing` kit were read by two delegated reviewers; section 6
+marks which of their findings were re-checked here and which stand on the reviewer's reading.
 
 Baseline on 2026-11-29 at `ad1b9e7`, Windows, Python from the locked environment:
 `uv run pytest -q --cov` gave 2434 passed, 21 skipped, total coverage 98.41% against a floor of
@@ -74,8 +74,9 @@ Highest value first. "Size" is S (a day or less), M (several days), L (a week or
 | 16 | Live `evals` imports the frozen `learn` copy | defect | S | 2.13 |
 | 17 | Coarse two-step trimming | defect | S | 2.10 |
 
-Items found by the delegated reviewers are ranked in section 6 and merged into the plan in
-section 8.
+This table ranks the core findings only. Section 6 adds the adapter, observability, SQL guard and
+testing-kit findings, and section 6.6 gives the merged order of the first ten pieces of work. The
+plan in section 8 follows the merged order.
 
 ## 2. Core findings
 
@@ -356,9 +357,34 @@ into one that a consumer cannot wire wrongly, and because every other grounding 
 
 ## 5. Control over a self-hosted model
 
-*This section is completed from the wire-layer review; see section 6 for its findings.*
+The typed surface today is: temperature, a token ceiling, a thinking switch, strict JSON Schema
+output, tool choice and tool parallelism, the deadline, retry and limiter, and a prompt-cache
+hint. Everything else is untyped pass-through, and section 6.1 shows the pass-through is narrower
+than the port says (W1).
 
-What the core exposes today, read directly:
+What reaches the wire, from the wire-layer review (observed on a mock transport unless marked):
+
+| Control | Status |
+|---|---|
+| temperature, max tokens | Typed on `Role`. The ceiling is sent as `max_completion_tokens` (W14). |
+| top-p, seed, logit bias | Pass-through under keys the vendor layer knows. |
+| top-k | Dropped with an `unsupported` warning; reachable only inside `extra_body`. |
+| min-p, repeat penalty, other samplers | Dropped silently at top level (W1); `extra_body` only. |
+| stop sequences | Pass-through as `stop_sequences`; the key `stop` is dropped silently. |
+| log probabilities | The request can ask for them; the reply's values are never surfaced. |
+| JSON Schema output | Always strict for a non-`str` output. No choice of JSON-object, tool-call or prompted mode (W16). |
+| raw grammar, regex-guided output | `extra_body` only, and only with `output=str`. |
+| thinking | A boolean. No budget or effort. Reasoning text is kept on the chat path and discarded on the one-shot path. |
+| tool choice | `none` is sent; `required` is not sent (warned); a tool name does not force (W15). |
+| prompt cache | `cache_prompt` through `Role.cache_prefix`. No slot pinning. |
+| context window | A static table value. No discovery from the server. |
+| token counting | One gateway's counter route only. A bare self-hosted server's own tokenize route is not spoken, so the pre-flight is `unknown` there (by reading). |
+| health | Lists models. Does not check the configured model is among them, and cannot tell loading from down (by reading). |
+| embeddings | Batch of 16, sequential. A query prefix is hard-wired; no document prefix, no dimension request. A table-built embedder gets none of the options (by reading). |
+| reranking | One request shape and one reply shape; no top-n. A redirect or an unexpected path fails (W11, W12). |
+| record and replay | Non-streamed text replies only (W9). |
+
+What the core exposes, read directly:
 
 - A role sets `max_tokens`, `temperature`, a `thinking` switch and a free `settings` mapping
   (`src/llm_ports/call/roles.py:481-487`); `GenRequest.settings` is "sent to the model verbatim"
@@ -395,10 +421,143 @@ Gaps, in order of value for grounding a small model:
 5. **Reasoning budget and reasoning text** on the one-shot path.
 6. **Streaming for structured output**, so a long grammar-bound reply can be cancelled early when
    a prefix already fails a gate.
+7. **Server discovery**: the context window, the loaded model and the tokenizer read from the
+   server itself, so the pre-flight count works against a bare self-hosted server and a wrong
+   table value is caught at start.
+8. **Replay of streamed and tool-using calls** (W9), without which a conversation cannot be
+   tested offline at all.
 
 ## 6. Adapters, observability and the testing kit
 
-*To be completed from the two delegated reviews.*
+Read by two delegated reviewers on 2026-11-29; every row marked "probed" was run by the reviewer.
+Rows marked † were then re-checked here, by reading the cited lines or by re-running the probe.
+The rest stand on the reviewer's reading and should be reproduced by a failing test before a fix.
+Ids are local to this section: W wire, O observability, S SQL guard, T testing kit, L experiment
+and label adapters, X other.
+
+### 6.1 Wire adapters (model, chat, embed, rerank)
+
+| Id | Where | What happens | Mark |
+|---|---|---|---|
+| W1 † | `adapters/pydantic_ai/_result.py:189-204`; contract at `ports/_types.py:212` | A top-level setting the vendor layer does not know (`min_p`, `repeat_penalty`, `stop`, `typical_p`) is dropped with no `CallWarning`. Only keys the vendor layer itself declares unsupported warn. The port says settings are "sent to the model verbatim". Only `extra_body` keys and `stop_sequences` reach the wire. | CONFIRMED, probed |
+| W2 † | `adapters/pydantic_ai/_core.py:320` against `_client.py:38,81` | The per-call `timeout` is one float (`attempt_s or total_s`), which replaces the client's separate 5 s connect bound. A host that accepts no connection spends the whole attempt before `timeout`, leaving nothing for retry or fallback. | CONFIRMED, probed |
+| W3 † | `adapters/pydantic_ai/_capture.py:211-212` | A 2xx event-stream reply returns from the capture hook before its headers are recorded. Every streamed chat and every internally streamed generation loses gateway cost and the answering deployment, though headers need no body read. | CONFIRMED, probed |
+| W4 | `adapters/pydantic_ai/_core.py:196,205`, `_result.py:67` | On a streamed chat, each assistant turn already in the history counts as a measured request with zero tokens: one real request with two prior turns reports `requests == 3`. A reply with no usage block then reads as 0 tokens, not unmeasured. | CONFIRMED, probed |
+| W5 | `adapters/pydantic_ai/_chat.py:409-410` | A history with two adjacent non-assistant messages is merged by the vendor layer, the slice by history length skips the new turn, and the result is `ok` with `messages == ()`. Feeding a result's own messages back can produce that history. | CONFIRMED, probed |
+| W6 | `adapters/_retry.py:178`, `adapters/pydantic_ai/_chat.py:271-304` | A consumer `on_event` hook that raises makes `generate` raise, and makes a chat stream hang forever: the producer dies before `Finished` is queued. | CONFIRMED, probed |
+| W7 | `adapters/pydantic_ai/_generator.py:234-236`, `_chat.py:292-316` | A total deadline that expires after a reply arrived rebuilds the result without the capture: usage and cost are None although requests were sent and paid for. | CONFIRMED, probed |
+| W8 | `call/models.py:164,226` against `adapters/pydantic_ai/_factory.py:192-243` | A provider table's `gateway` key is parsed and never read. Table-built generators get no gateway cost reader and no gateway classifier, so a budget refusal is retried as a rate limit. | CONFIRMED by reading |
+| W9 | `adapters/pydantic_ai/replay.py:200-216,285-298` | Record and replay cover non-streamed requests only. A streamed call, the chat default, records nothing and replays as `internal`. Tool calls, reasoning and usage are not recorded at all. | CONFIRMED, probed |
+| W10 | `adapters/pydantic_ai/_chat.py:445-447` | A streamed reply that arrived whole and then failed validation is reported `in_stream` / `interrupted`. | CONFIRMED, probed |
+| W11 | `adapters/http/reranker.py:185-187`, `:178`; `adapters/_token_count.py:127` | A 3xx reply raises `AssertionError`; a malformed URL raises the client's `InvalidURL`. Both ports say never raises. | CONFIRMED, probed |
+| W12 | `adapters/_index_order.py:33,41` | A rerank URL not ending exactly in `/rerank` is not re-sorted, and a score-ordered reply is then refused as out of order. | CONFIRMED, probed |
+| W13 | `adapters/pydantic_ai/_generator.py:254-255,289` | With a fixed model, an output type that cannot be schematised raises out of `generate`; the table-built path classifies the same error as `internal`. | CONFIRMED, probed |
+| W14 | `adapters/pydantic_ai/_factory.py:199` | `max_tokens` goes out as `max_completion_tokens`. A server reading only `max_tokens` runs with no ceiling. Server behaviour not tested. | PLAUSIBLE |
+| W15 | `adapters/pydantic_ai/_chat.py:384-385` | `tool_choice` naming one tool among several sends an allowed-tools shape in `auto` mode: it does not force the tool, and a self-hosted server may not accept the shape. | PLAUSIBLE |
+| W16 | `call/models.py:333-334` against `adapters/pydantic_ai/_core.py:288` | A model stating only `json_object` passes the capability check, but the adapter always sends a strict schema. | PLAUSIBLE |
+| W17 | `adapters/claude_agent_sdk/_chat.py:230-232,299-303` | Tool runs are matched to results by name in completion order; two parallel calls to one tool can swap outputs. | PLAUSIBLE |
+
+Read and found clean: the retry policy (`adapters/_retry.py`: one decision per attempt, cancellation
+never retried, caps hold, a backoff past the deadline expires without sleeping), both classifiers,
+the per-attempt timeout handling, the health probe, the gateway reader, the price reader, the
+entailment detector and the tool-server adapter.
+
+### 6.2 Observability
+
+| Id | Where | What happens | Mark |
+|---|---|---|---|
+| O1 † | `observability/_observation.py:250` | `observe` calls the tracer's `start_generation` with no guard. A consumer-written `Tracer` that raises makes `generate` raise. `record` and the tee guard the same call. | CONFIRMED, probed |
+| O2 † | `observability/_observation.py:128-131` | `score` is unguarded: a generation whose `score` raises, or a non-numeric value, escapes `generate` on a graded role. | CONFIRMED, probed |
+| O3 | `observability/_tee.py:75-90`; `adapters/langfuse/tracer.py:176-186` | A raising `on_event` hook escapes at start, and at end it aborts the sink loop so later sinks never see `end`. | CONFIRMED, probed |
+| O4 † | `adapters/_otel_tracer.py:165-176` | `span.end()` is the last statement of one suppressed block, after attributes and metrics, and the ended flag is set first. Any earlier failure leaves the span open for good. | CONFIRMED, probed |
+| O5 | `observability/_observation.py:313-337`, `adapters/_otel_tracer.py:145,209` | `record` of an already-finished call writes a span and a duration metric of well under a millisecond instead of the call's real duration. | CONFIRMED, probed |
+| O6 | `adapters/langfuse/tracer.py:93-130` | `end` drops finish, who answered and failure, assuming they are in metadata. True for `generate`, false for `record`. | CONFIRMED by reading |
+| O7 | `observability/_context.py:33-40`, `call/_chat.py:237` | The feature tag is a context variable set around generator yields. A stream abandoned midway leaves it set in the consumer's task, and later calls are mis-tagged. | CONFIRMED, probed |
+
+Gaps: the only metrics are one duration histogram and five token counters; there is no counter for
+cost, outcome, retry, fallback, limiter wait or gate refusal. No durable per-call sink ships (no
+file or database tracer), so a consumer that wants a call ledger writes a `Tracer`, and O1 and O2
+are what break when that tracer has a bug. The span is not made current, so nested calls are not
+children. Scores are dropped on the span path. No tracer call carries a session id.
+
+### 6.3 SQL guard
+
+Probed with one allowed schema, the shipped deny list and `max_rows=200`.
+
+| Id | Where | What happens | Mark |
+|---|---|---|---|
+| S1 † | `adapters/sqlglot.py:143-150` | CTE names are collected over the whole tree and exempt any unqualified table of that name, ignoring scope. `WITH x AS (SELECT * FROM x) SELECT * FROM x` passes for any `x` on the search path: the schema allowlist is bypassed. | CONFIRMED, probed |
+| S2 † | `adapters/sqlglot.py:167-176` | The limit check reads the left operand of an arithmetic limit: `LIMIT 1+1000000` passes unchanged. `max_rows` is bypassed. | CONFIRMED, probed |
+| S3 † | `adapters/sqlglot.py:168-171` | `FETCH FIRST n ROWS ONLY` raises `AttributeError`, not the guard's own error. It fails closed, but a caller catching the guard error crashes. | CONFIRMED, probed |
+| S4 † | `adapters/sqlglot.py:66-92` | The deny list has gaps: the query-to-XML family, several remote-link, large-object, sequence, notify and server-file functions pass. | CONFIRMED, probed (one function re-run) |
+| S5 | `adapters/sqlglot.py:146-153` | Schema names are compared lower-cased, so a distinct quoted mixed-case schema passes as the allowed one. | CONFIRMED, probed |
+
+The module's docstring says the database role and a read-only transaction are the real defence,
+and that is the right reading: a deny list of functions cannot be complete. The fixes are scope-aware
+CTE resolution, a literal-integer limit rule, one error type, and an allow-list mode for functions.
+Until S1 and S2 are fixed the guard should not be described as enforcing either bound.
+
+### 6.4 Testing kit
+
+| Id | Where | What happens | Mark |
+|---|---|---|---|
+| T1 | `testing/_chat.py:190,256-287`, `testing/_generator.py:217-226` | The stubs diverge from the real adapters: the stub chat never re-asks on validator problems and returns `ok` where the adapter returns `invalid`; the stub generator returns `ok` for a length finish where the adapter returns `truncated`. A consumer's tests pass on behaviour production does not have. `check_chat` has no validator case, so nothing catches it. | CONFIRMED by reading |
+| T2 | `testing/conformance/_ports.py:50-79,102-190` | Several conformance checks pass a do-nothing implementation: an embedder or reranker that only fails, a citer with no claims, a grounder that never supports, a retriever that returns nothing. `check_tracer` never tests a sink that raises, which is why O1 and O3 pass it. | CONFIRMED by reading |
+| T3 | `testing/conformance/_ports.py:226-234` | `check_limiter` is vacuous unless the factory sets a default of one, and a limiter that leaks a slot hangs the check with no timeout. | CONFIRMED by reading |
+| T4 | `testing/pytest_plugin.py:46-58`, `testing/_live.py:40-89` | The live-request block is function-scoped and patches one HTTP client's transports. Session fixtures, other HTTP clients and subprocess transports are not blocked, and loopback is exempt by design, so a test still reaches a model server on the same machine. | CONFIRMED by reading |
+
+Gaps: no test double for `Retriever`, `Grounder`, `Evaluator`, `Judge`, `Pricer`, `Limiter` or
+`TokenCounter`, and no failing-tracer double. Every protocol in `ports` has a conformance check;
+`evals.ClaimJudge`, `evals.LabelQueue` and `observability.Observation` have none.
+
+### 6.5 Other adapters and the frozen copies
+
+| Id | Where | What happens | Mark |
+|---|---|---|---|
+| L1 | `adapters/langfuse/experiments.py:152-164` | `record_rows` silently drops rows whose id matches no dataset item and counts only the matches, so it reports `ok` over a smaller denominator, the failure its own docstring says it prevents. | CONFIRMED by reading |
+| L2 | `adapters/langfuse/prompt_source.py:178-180` | A malformed reply raises outside the guarded block, against the module's never-raise invariant. | CONFIRMED by reading |
+| X1 | `adapters/optuna.py:189,202` | A trial whose objective is exactly 0.0 is read through `value or inf`, so a perfect trial ranks last. | CONFIRMED by reading |
+| X2 | `market/_spec.py:157-169` | A non-numeric field makes `refusal` raise `TypeError` instead of returning a refusal. | CONFIRMED by reading |
+| X3 | `market/_prune.py:138-142` | Pruning retires enabled rows absent from this process's registry; two processes with different registries sharing one mirror retire each other's rows. | CONFIRMED by reading |
+
+The frozen copies are more entangled than section 2.13 shows. Live code importing the frozen
+`learn`: `evals/calibration.py:40-41`, `evals/claims.py:35`, `evals/labels.py:33-34`,
+`adapters/langfuse/labels.py:52-53`, three modules under `adapters/mlflow/`, and
+`testing/conformance/_learning.py:30`. Importing the frozen `forecast`: `adapters/gepa.py:44` and
+the four statistics adapters. Neither copy warns at import: the only notice that the code has
+moved is a docstring. The parity test is skipped unless the successor packages are installed
+(`tests/contract/test_moved_parity.py:22-23`), so the default suite does not hold the copies equal.
+
+### 6.6 What section 6 adds to the ranking
+
+Three themes, each a single piece of work:
+
+1. **Never-raise is breached wherever consumer code is called back** (2.8, W6, O1 to O3). One
+   rule fixes all of them: every call into a consumer hook, tracer or sink goes through one
+   guarded helper that logs `llm_hook_failed` and returns. Then `check_tracer` gains a raising
+   sink so the rule is held by a test.
+2. **The streamed path reports less than the non-streamed path** (W3, W4, W7, W9, W10). Cost,
+   usage, replay and failure phase are all wrong or missing on the path a conversation uses by
+   default. Together with 2.3 and 2.9 this makes the conversation path the weakest part of the
+   library for both grounding and accounting.
+3. **Settings are not what the port says they are** (W1, W2, W14). For a self-hosted model the
+   sampler is most of the control there is, and today a misspelled or unknown key vanishes. This
+   is the defect behind the typed sampling gap in section 5.
+
+Merged order of the first ten pieces of work, across sections 2 and 6:
+
+1. The claim judge's unevidenced `supported` (2.1).
+2. Guard every consumer callback (2.8, W6, O1 to O3).
+3. Settings: warn on every dropped key, keep the connect bound (W1, W2).
+4. `numbers_from_inputs` reads the system text (2.2).
+5. Stubs match the adapters, and the conformance checks stop passing do-nothing implementations
+   (T1, T2).
+6. The streamed path: capture headers, count only this call's requests, keep usage on timeout
+   (W3, W4, W7).
+7. The SQL guard's two bypasses and its error type (S1 to S3).
+8. Sandboxed templates (2.7).
+9. The conversation path's grading input and deadline (2.3, 2.9).
+10. The shared fact table, then the cited-answer generator (2.6, section 3).
 
 ## 7. Migration with groundwork
 
@@ -437,6 +596,14 @@ block an earlier one. Numbers in brackets are the ranks in section 1.
 
 - [1] An unevidenced `supported` or `derived` verdict abstains. Report the agreement figures on
   the gold set before and after in the pull request.
+- One guarded helper for every consumer callback: hooks, tracers, sinks (2.8, W6, O1 to O3), and
+  a raising sink in `check_tracer`. The span's `end` moves to a `finally` (O4).
+- Every dropped setting warns; the connect bound survives the per-call timeout (W1, W2).
+- The SQL guard: scope-aware CTE names, a literal-integer limit, one error type (S1 to S3).
+- The stubs re-ask and truncate as the adapters do; `check_chat` gains a validator case; the
+  conformance checks require one success from the implementation under test (T1 to T3).
+- The remaining never-raise breaches (W11, W13, L2, X2), the dropped experiment rows (L1) and
+  the zero objective (X1).
 - [2] The grader input is the system text plus the prompt.
 - [8] Templates render in a sandboxed environment; the pin tests prove the bytes do not move.
 - [10] `on_scores` and `on_ok` are guarded; an `admit` hook that raises refuses.
@@ -453,6 +620,12 @@ block an earlier one. Numbers in brackets are the ranks in section 1.
 - [4] `rag.cite`: the id-enum schema, `GenerateCiter`, verification through a `Grounder` chain,
   rendering and its inverse check. Chunk identity and offsets from `rag.chunking`.
 - [14] The print gate's `unsupported` refusal.
+- The streamed path reports what the non-streamed path reports: headers captured, only this
+  call's requests counted, usage kept on a timeout, the failure phase right, the new messages
+  never lost (W3, W4, W5, W7, W10). Then record and replay for streamed and tool-using calls (W9).
+- The frozen copies: a deprecation warning at import, the live imports moved to the successor
+  packages, the parity test made a required leg (section 6.5). This is migration work and is
+  placed by the phase 0 decision.
 
 **Phase 3: the linked path.**
 
