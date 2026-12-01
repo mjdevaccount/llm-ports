@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.45.0] - 2026-12-01
+
 ### Added
 
 - `grounding.slots` closed-choice output helpers. `literal_of(values)` is a `Literal` over the
