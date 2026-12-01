@@ -13,7 +13,10 @@
 #   build        sdist + wheel, `twine check --strict`
 #   docs         `mkdocs build --strict` (a broken link or unreadable docstring fails); on a `v*` tag
 #                it uploads the site for release.yml's `pages` job
-#   test         the one required check: green only when every job above is
+#   changelog    on a PR: no changelog line added under a release whose tag exists (ci-kit's
+#                ci-changelog-shipped; the clean merge of main after a release that renames [Unreleased])
+#   test         the one required check: green only when every job above is (changelog may skip:
+#                it runs on pull_request only)
 #   gitleaks / dup-code   ci-kit's reusable workflows, called the way every consumer calls them
 #
 # release.yml calls this whole workflow (`workflow_call`) before it builds anything to publish.
@@ -196,14 +199,25 @@ jobs:
   test:
     name: test
     if: always()
-    needs: [lint, types, pytest, test-lowest, core-only, build, docs]
+    needs: [lint, types, pytest, test-lowest, core-only, build, docs, changelog]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
+          allowed-skips: changelog
           jobs: ${{ toJSON(needs) }}
+
+  # A PR's CHANGELOG lines filed under an already-tagged `## [X.Y.Z]` fail: a merge of main after a
+  # release renamed [Unreleased] is clean to git and moves the PR's entries into the shipped section.
+  # Needs the merge base and the tags (the reusable checks out with fetch-depth 0). Reports as
+  # "changelog / lint"; `test` needs it, so it is required on every PR.
+  changelog:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: mjdevaccount/ci-kit/.github/workflows/changelog-shipped.yml@v1
 
   gitleaks:
     name: gitleaks (secret scan)
