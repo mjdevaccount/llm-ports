@@ -252,3 +252,20 @@ class TestRerenders:
         assert numbers.rerenders("0.59", "", {"1.2.3", "0.5918"}) is True
         assert numbers.rerenders("0.59", "", {"1.2.3"}) is False
         assert numbers.rerenders("1.5", "", {"9" * 40}) is False  # more digits than the context holds
+
+
+class TestSpelledNumbersAreLicensedAsWholeWords:
+    """ADR-0038: a spelled number is licensed by the same whole word in an input, never by a substring."""
+
+    def test_a_word_inside_another_word_licenses_nothing(self) -> None:
+        assert numbers.loose("it rose ten points", set(), "the content of the note") == ["ten"]
+        assert numbers.loose("seven left", set(), "the seventies were quiet") == ["seven"]
+
+    def test_the_whole_word_still_licenses(self) -> None:
+        assert numbers.loose("it rose ten points", set(), "Ten points, then a pause") == []
+
+    def test_a_tail_fragment_is_licensed_by_a_whole_word_ending_in_it(self) -> None:
+        assert numbers.loose("2 illion", {"2"}, "two million") == []
+
+    def test_percent_from_a_percent_sign_still_holds(self) -> None:
+        assert numbers.loose("five percent", set(), "five of them, 5%") == []

@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- The number grader reads the whole text input: `generate` and the conversation path grade and
+  gate against the system text and the prompt, so a figure stated in the system text is licensed,
+  as the law a judge reads already said (ADR-0038).
+- `grounding.numbers.loose` licenses a spelled number only by the same whole number word in an
+  input (or a whole number word it is the tail of), never by letters inside another word: "ten" is
+  no longer licensed by "content" (ADR-0038).
+
 ## [1.40.0] - 2026-11-30
 
 ### Added

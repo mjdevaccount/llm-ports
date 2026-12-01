@@ -236,6 +236,16 @@ def _event(h: Hooks, level: int, event: str, **fields: Any) -> None:
     (h.on_event or _log_event)(level, event, fields)
 
 
+def _graded_input(system: str, prompt: str) -> str:
+    """The whole text input a grader reads: the system text, then the prompt (ADR-0038).
+
+    A figure the consumer placed in the system text is an input, as the number law states it to a
+    judge (`grounding.numbers.law_text`). A number word holds no whitespace, so the newline join
+    never glues two halves of one.
+    """
+    return f"{system}\n{prompt}" if system else prompt
+
+
 def _grade(role: Role, prompt: str, res: Generated[Any], obs: Observation, h: Hooks) -> Generated[Any]:
     """Score an `ok` reply with the role's graders and write each score on its observation.
 
@@ -574,8 +584,9 @@ async def _one[T](
                 reasons={p.grader: p.reason for p in problems},
             )
 
+        text_in = _graded_input(req.system, prompt)
         try:
-            arm = _gate.armed(role, prompt, h.graders, validate, retry_message, reasked)
+            arm = _gate.armed(role, text_in, h.graders, validate, retry_message, reasked)
             async with trace(role, req, prompt, {"role": role.name, **(metadata or {})}) as obs:
                 res = await generator.generate(req, output, validate=arm.validate, retry_message=arm.retry_message)
                 named = arm.gates_reasked
@@ -584,7 +595,7 @@ async def _one[T](
                 seen = {_gate.GATES_REASKED: list(named)} if named else {}
                 if dropped:  # a gate this call did not apply: the trace says so, as the result does
                     seen[_gate.GATES_DROPPED] = list(dropped)
-                res = _settled(role, prompt, res, obs, h, seen or None)
+                res = _settled(role, text_in, res, obs, h, seen or None)
                 _raise_unless_ok(res)
         except _NotOk:
             _call_failed(h, role, res)
