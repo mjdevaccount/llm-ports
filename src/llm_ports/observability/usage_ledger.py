@@ -15,13 +15,15 @@ Gap-filled empty buckets are the adapter's to drop before rows reach here.
 
 Invariants:
     - Pure: no I/O, no clock.
-    - `rollup_names` and `rollup_days` never raise on rows built as `LedgerRow`.
+    - A `LedgerRow` holds finite numbers only (it refuses inf and nan), so `rollup_names` and
+      `rollup_days` never raise on rows built as `LedgerRow`.
 
 Rationale: ADR-0043.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -59,6 +61,16 @@ class LedgerRow:
     output_tokens: float | None = None
     latency_ms: float = 0.0
 
+    def __post_init__(self) -> None:
+        """Refuse a non-finite number: no sum holds it, and a nan cost passes every cap check.
+
+        Raises:
+            ValueError: A numeric field is inf or nan.
+        """
+        for v in (self.calls, self.cost_usd, self.tokens, self.input_tokens, self.output_tokens, self.latency_ms):
+            if v is not None and not math.isfinite(v):
+                raise ValueError(f"LedgerRow holds a non-finite number: {v!r}")
+
 
 def full_page(rows: int, cap: int) -> bool:
     """Return True when an answer of `rows` rows may have been cut at the backend's `cap`.
@@ -85,10 +97,15 @@ def priced_cells(counts: Iterable[tuple[str | None, str | None, float]]) -> dict
         counts: One (name, model, calls) per (name, model, cost key) row.
 
     Returns:
-        {(name, model): priced calls, a lower bound}. Never raises on numeric `calls`.
+        {(name, model): priced calls, a lower bound}.
+
+    Raises:
+        ValueError: A `calls` is inf or nan.
     """
     out: dict[Cell, int] = {}
     for name, model, n in counts:
+        if not math.isfinite(n):
+            raise ValueError(f"non-finite priced count {n!r}")
         out[(name, model)] = max(out.get((name, model), 0), int(n))
     return out
 

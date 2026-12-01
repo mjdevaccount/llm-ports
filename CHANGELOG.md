@@ -16,7 +16,8 @@ All notable changes to this project are documented here. The format is based on
   `full_page`, `priced_cells`, `rollup_names`, `rollup_days`, `newest`, over `LedgerRow`.
 - `adapters.langfuse.ledger.LangfuseUsageLedger`: the port over the SDK's Metrics v2 call. Every
   SDK failure (transport, timeout, each non-2xx, a non-JSON or rejected body) is unreadable and
-  reported as `USAGE_READ_FAILED`; a page at `row_limit` is `USAGE_TRUNCATED`; the request budget
+  reported as `USAGE_READ_FAILED`, as is a non-finite value; a page at `row_limit` is
+  `USAGE_TRUNCATED`; the request budget
   (`timeout_s=10`, `max_retries=0` by default) replaces the SDK's 60 s / 2 retries.
 
 ## [1.50.0] - 2026-12-01

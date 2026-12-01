@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -66,11 +67,22 @@ _ERR_CAP = 200
 
 
 def _num(v: Any) -> float:
-    """A metrics value as a float: ClickHouse sends 64-bit ints and decimals as strings; absent is 0."""
+    """A metrics value as a float; absent or unparseable is 0.
+
+    ClickHouse sends 64-bit ints and decimals as strings. A 0 here is counted by the fold
+    (`n_unpriced`, `n_untokened`), never read as a measured zero.
+
+    Raises:
+        ValueError: The value parsed to inf or nan. No sum can hold it, and a nan cost compares
+            False against any cap, so the read that met it is unreadable.
+    """
     try:
-        return float(v) if v is not None else 0.0
+        f = float(v) if v is not None else 0.0
     except (TypeError, ValueError):
         return 0.0
+    if not math.isfinite(f):
+        raise ValueError(f"non-finite metrics value {v!r}")
+    return f
 
 
 def _bucket(v: Any) -> datetime | None:
@@ -135,7 +147,9 @@ class LangfuseUsageLedger:
     Args:
         api: The SDK's async API (`Langfuse().async_api` or an `AsyncLangfuseAPI`); anything with
             an awaitable `metrics.metrics(query=, request_options=)`.
-        timeout_s: Seconds per request, sent as `timeout_in_seconds` (the SDK default is 60).
+        timeout_s: Seconds per HTTP phase (connect, write, read) of each request, sent as
+            `timeout_in_seconds` (the SDK default is 60). A read of several requests (`by_name`
+            makes up to three) can take a multiple of it.
         max_retries: Retries per request, sent as `max_retries` (the SDK default is 2).
         row_limit: The `config.row_limit` asked for; an answer this long is unreadable.
         now: The clock windows end at (UTC-aware).
@@ -184,8 +198,8 @@ class LangfuseUsageLedger:
 
         Returns:
             The answer's rows minus gap-fill (zero-count) rows; None when the request raised, the
-            body was not a list of objects, or the page reached `row_limit`. Never raises
-            (cancellation propagates).
+            body was not a list of objects, a count was not finite, or the page reached
+            `row_limit`. Never raises (cancellation propagates).
         """
         try:
             resp = await self._api.metrics.metrics(
@@ -194,13 +208,15 @@ class LangfuseUsageLedger:
             data = resp.data
             if not isinstance(data, list) or not all(isinstance(d, Mapping) for d in data):
                 raise TypeError(f"metrics data is not a list of objects: {type(data).__name__}")
+            if full_page(len(data), self._limit):
+                self._emit(
+                    logging.WARNING, USAGE_TRUNCATED, {"endpoint": ENDPOINT, "rows": len(data), "cap": self._limit}
+                )
+                return None
+            return [d for d in data if _num(d.get("count_count")) > 0]
         except Exception as exc:
             self._failed(exc)
             return None
-        if full_page(len(data), self._limit):
-            self._emit(logging.WARNING, USAGE_TRUNCATED, {"endpoint": ENDPOINT, "rows": len(data), "cap": self._limit})
-            return None
-        return [d for d in data if _num(d.get("count_count")) > 0]
 
     async def _priced(self, window: tuple[datetime, datetime]) -> dict[tuple[Any, Any], int] | None:
         rows = await self.fetch(query(window, ["name", "providedModelName", "costType"], [("count", "count")]))
@@ -228,7 +244,7 @@ class LangfuseUsageLedger:
                 return None
             n_err = {e.get("name"): int(_num(e.get("count_count"))) for e in errs}
             return rollup_names([_row(r) for r in rows], errors=n_err, priced=await self._priced(win))
-        except Exception as exc:  # a value no fold can hold (inf, nan): unreadable, never a crash
+        except Exception as exc:  # a non-finite value, a window no clock can hold: unreadable
             self._failed(exc)
             return None
 
@@ -269,7 +285,11 @@ class LangfuseUsageLedger:
             `LastCall(True, at)`, `at` None when the window held no calls; `LastCall(False)` when
             unreadable. Never raises.
         """
-        rows = await self.fetch(query(self._window(hours), [], [("count", "count")], granularity="minute"))
+        try:
+            rows = await self.fetch(query(self._window(hours), [], [("count", "count")], granularity="minute"))
+        except Exception as exc:
+            self._failed(exc)
+            return LastCall(readable=False)
         if rows is None:
             return LastCall(readable=False)
         return LastCall(readable=True, at=newest(_bucket(r.get("time_dimension")) for r in rows))

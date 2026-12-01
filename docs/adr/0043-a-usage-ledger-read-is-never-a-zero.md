@@ -56,4 +56,5 @@ Option 2.
 - One failed read of a multi-read answer (sums, error counts) makes the whole answer unreadable;
   only the priced read degrades instead, toward "unpriced", the side that fails closed.
 - Metrics v2 only: servers that serve Metrics v1 alone are out of scope.
-- A value no fold can hold (`inf`, `nan` tokens) is unreadable, not a crash.
+- A non-finite value (cost, count, tokens, latency) makes the read unreadable: no sum holds it, and a
+  `nan` cost compares False against every cap. `LedgerRow` refuses one at construction.

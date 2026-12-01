@@ -91,3 +91,16 @@ def test_days_sort_newest_then_costliest_with_no_day_last() -> None:
 
 def test_newest_ignores_missing_buckets() -> None:
     assert (newest([None, T9, T11, None]), newest([None]), newest([])) == (T11, None, None)
+
+
+@pytest.mark.parametrize("field", ["calls", "cost_usd", "tokens", "input_tokens", "output_tokens", "latency_ms"])
+@pytest.mark.parametrize("value", [float("inf"), float("nan")])
+def test_a_row_refuses_a_non_finite_number(field: str, value: float) -> None:
+    kw = {"calls": 1.0, field: value}
+    with pytest.raises(ValueError, match="non-finite"):
+        LedgerRow("a", "m", T9, **kw)
+
+
+def test_priced_cells_refuses_a_non_finite_count() -> None:
+    with pytest.raises(ValueError, match="non-finite"):
+        priced_cells([("a", "m", float("nan"))])

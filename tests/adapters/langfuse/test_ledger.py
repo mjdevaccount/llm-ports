@@ -337,3 +337,35 @@ async def test_the_default_clock_is_utc_now() -> None:
     await LangfuseUsageLedger(api).last_call(hours=1)
     end = datetime.fromisoformat(seen[0]["toTimestamp"])
     assert end.tzinfo is not None and abs((datetime.now(UTC) - end).total_seconds()) < 60
+
+
+@pytest.mark.parametrize("field", ["sum_totalCost", "count_count", "avg_latency"])
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+async def test_a_non_finite_value_makes_the_read_unreadable_never_a_passing_sum(field: str, value: str) -> None:
+    # A nan cost compares False against every cap and a nan count would drop the row as gap fill.
+    bad = [{**HOURLY[0], field: value}, *HOURLY[1:]]
+    assert await ledger(served(hourly=bad)).by_name() is None
+
+
+async def test_a_non_finite_priced_count_degrades_like_any_unreadable_read() -> None:
+    priced = [{**PRICED[0], "count_count": "nan"}]
+    got = await ledger(served(priced=priced)).by_name()
+    assert got is not None and [u.n_unpriced for u in got] == [6, 3]  # priced unreadable: all unpriced
+
+
+@pytest.mark.parametrize("hours", [1e12, float("nan")])
+async def test_a_window_no_clock_can_hold_is_unreadable_not_a_raise(hours: float) -> None:
+    led = ledger(served())
+    assert await led.last_call(hours=hours) == LastCall(readable=False)
+    assert await led.by_name(hours=hours) is None
+
+
+async def test_a_clock_that_raises_is_unreadable_not_a_raise() -> None:
+    def broken() -> datetime:
+        raise RuntimeError("clock down")
+
+    api = AsyncLangfuseAPI(
+        base_url="http://ledger.test", httpx_client=httpx.AsyncClient(transport=httpx.MockTransport(served()))
+    )
+    led = LangfuseUsageLedger(api, now=broken)
+    assert (await led.last_call(), await led.by_name(), await led.by_day()) == (LastCall(False), None, None)
