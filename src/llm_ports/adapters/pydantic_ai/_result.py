@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal, InvalidOperation, Overflow, Underflow, localcontext
-from typing import Any
+from typing import Any, get_type_hints
 
 from llm_ports._extras import extra
 from llm_ports.adapters._classify import WireFacts
@@ -27,6 +27,7 @@ with extra("pydantic-ai"):
     from pydantic_ai.messages import ModelResponse
     from pydantic_ai.models import Model
     from pydantic_ai.models.wrapper import WrapperModel
+    from pydantic_ai.settings import ModelSettings
 
 #: Event hook as `observability.EventHook`: `(logging level, event, fields)`.
 Emit = Callable[[int, str, Mapping[str, Any]], None]
@@ -186,22 +187,45 @@ def _unwrap(model: Model) -> Model:
     return model
 
 
-def unsupported(model: Model, settings: Mapping[str, Any]) -> tuple[CallWarning, ...]:
-    """One `CallWarning(kind="unsupported")` per set setting the model class ignores.
+#: The top-level settings the vendor layer sends; any other top-level key never reaches the wire.
+KNOWN_SETTINGS: frozenset[str] = frozenset(get_type_hints(ModelSettings))
+#: What to set instead, for an unknown key that has a known spelling.
+_SPELLED: Mapping[str, str] = {"stop": "stop_sequences", "max_completion_tokens": "max_tokens"}
 
-    Read from pydantic-ai's own declaration (`Model.unsupported_settings`, plus what the model's
-    profile adds), before the call, so concurrent calls never share a warnings filter. Unlike
-    pydantic-ai's `UnsupportedSettingWarning`, a tuning knob (`temperature`, `seed`) counts too:
-    a role's sampling setting a model ignores is a different experiment.
+
+def unsupported(model: Model, settings: Mapping[str, Any]) -> tuple[CallWarning, ...]:
+    """One `CallWarning(kind="unsupported")` per set setting the call will not apply.
+
+    Two cases, both read before the call, so concurrent calls never share a warnings filter:
+
+    - A known setting the model class ignores, read from pydantic-ai's own declaration
+      (`Model.unsupported_settings`, plus what the model's profile adds). Unlike pydantic-ai's
+      `UnsupportedSettingWarning`, a tuning knob (`temperature`, `seed`) counts too: a role's
+      sampling setting a model ignores is a different experiment.
+    - A top-level key the vendor layer does not know (`min_p`, `repeat_penalty`, `stop`): it is
+      dropped before the wire. The warning names the known spelling when there is one, else
+      `extra_body`, which is sent to the server as given. A key prefixed with the model's
+      `system` (`openai_logprobs`) is a provider setting and is known.
+
+    Rationale: ADR-0037.
     """
     inner = _unwrap(model)
     declared = getattr(inner, "_unsupported_settings", None)
     ignored = declared() if callable(declared) else inner.unsupported_settings
     name = getattr(inner, "model_name", "") or type(inner).__name__
-    return tuple(
-        CallWarning(kind="unsupported", setting=s, detail=f"model {name!r} ignores the {s!r} setting")
-        for s in sorted(k for k in settings if k in ignored)
-    )
+    prefix = f"{getattr(inner, 'system', '') or ''}_"
+    out: list[CallWarning] = []
+    for s in sorted(settings):
+        if s in ignored:
+            out.append(CallWarning(kind="unsupported", setting=s, detail=f"model {name!r} ignores the {s!r} setting"))
+        elif s not in KNOWN_SETTINGS and not (prefix != "_" and s.startswith(prefix)):
+            instead = f"set {_SPELLED[s]!r}" if s in _SPELLED else "put it under 'extra_body' to send it as given"
+            out.append(
+                CallWarning(
+                    kind="unsupported", setting=s, detail=f"{s!r} is not a setting the adapter sends; {instead}"
+                )
+            )
+    return tuple(out)
 
 
 __all__: list[str] = []

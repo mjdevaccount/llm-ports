@@ -64,7 +64,10 @@ def test_a_tool_and_a_request_refuse_what_could_never_run() -> None:
 def test_call_settings_names_each_clock_and_the_cache_prefix() -> None:
     clocks = Deadline(total_s=10, attempt_s=4, first_event_s=2)
     out = call_settings({}, clocks, streamed=True, cache=True)
-    assert out == {"timeout": 4, "first_event_timeout": 2, "cache": {"messages": False}}
+    assert out == {"timeout": httpx.Timeout(4, connect=4), "first_event_timeout": 2, "cache": {"messages": False}}
+    long = call_settings({}, Deadline(total_s=60), streamed=False, cache=False)["timeout"]
+    assert (long.connect, long.read) == (5.0, 60), "the connect bound survives a per-call timeout"
+    assert call_settings({"timeout": 9}, clocks, streamed=False, cache=False)["timeout"] == 9, "a request's own wins"
     assert "first_event_timeout" not in call_settings({}, clocks, streamed=False, cache=False)
 
 
