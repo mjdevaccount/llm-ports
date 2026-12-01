@@ -153,6 +153,7 @@ class SpendBook:
         "_dark_until",
         "_emit",
         "_fresh_until",
+        "_gen",
         "_inflight",
         "_read",
         "_refetched",
@@ -188,14 +189,21 @@ class SpendBook:
         self._dark_until: float | None = None
         self._refetched: dict[str, float] = {}
         self._inflight: asyncio.Task[None] | None = None
+        self._gen = 0
 
     def forget(self) -> None:
-        """Drop every cached read, dark mark and refetch mark (a test, a re-seeded ledger)."""
+        """Drop every cached read, dark mark and refetch mark (a test, a re-seeded ledger).
+
+        A read already in flight still finishes for its callers, but nothing it read is cached.
+        """
+        self._gen += 1
+        self._inflight = None
         self._by_name = None
         self._fresh_until = self._dark_until = None
         self._refetched.clear()
 
-    async def _load(self) -> None:
+    async def _load(self, gen: int) -> None:
+        """One ledger read into the table. Never raises: a read started before `forget` is dropped."""
         try:
             rows = await self._read()
             got: dict[str, Spend] | None = None
@@ -211,7 +219,14 @@ class SpendBook:
             reason = "the ledger read returned None"
         except Exception as exc:
             got, reason = None, f"{type(exc).__name__}: {exc}"[:200]
-        now = self._clock()
+        if gen != self._gen:
+            return
+        try:
+            now = self._clock()
+        except Exception as exc:  # an injected clock: nothing cached, the next call reads again
+            self._by_name = self._fresh_until = self._dark_until = None
+            self._emit(logging.WARNING, "market_spend_unreadable", {"reason": f"{type(exc).__name__}: {exc}"[:200]})
+            return
         if got is None:
             self._by_name, self._fresh_until, self._dark_until = None, None, now + self.dark_ttl_s
             self._emit(logging.WARNING, "market_spend_unreadable", {"reason": reason})
@@ -223,7 +238,7 @@ class SpendBook:
         loop = asyncio.get_running_loop()
         task = self._inflight
         if task is None or task.done() or task.get_loop() is not loop:
-            task = self._inflight = loop.create_task(self._load())
+            task = self._inflight = loop.create_task(self._load(self._gen))
         await asyncio.shield(task)
         return self._by_name
 

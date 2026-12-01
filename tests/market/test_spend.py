@@ -216,6 +216,37 @@ async def test_a_dark_ledger_under_concurrency_is_read_once() -> None:
     assert set(got) == {UNKNOWN}
 
 
+async def test_forget_during_a_read_never_caches_the_old_ledger() -> None:
+    gate = asyncio.Event()
+    values = [0.5, 5.0]
+
+    async def read() -> list[NameUsage]:
+        v = values.pop(0)
+        if v == 0.5:
+            await gate.wait()
+        return [_u("a", v)]
+
+    book = SpendBook(read, clock=Clock())
+    first = asyncio.create_task(book.judge("a", 2.0, admitted=0))
+    await asyncio.sleep(0)
+    book.forget()
+    gate.set()
+    assert (await first).outcome == "unknown"  # its read was dropped: unknown, never the old 0.5
+    assert (await book.judge("a", 2.0, admitted=0)).outcome == "over"  # a fresh read of the new ledger
+
+
+async def test_a_clock_that_raises_after_the_read_is_unknown_and_caches_nothing() -> None:
+    ticks = iter([1.0])
+
+    def clock() -> float:
+        return next(ticks)  # the second call raises StopIteration's RuntimeError path below
+
+    events = Events()
+    book = SpendBook(Ledger([_u("a", 1.0)]), clock=clock, on_event=events)
+    assert await book.spend("a", admitted=0) == UNKNOWN
+    assert "market_spend_unreadable" in [e for _, e, _ in events.seen]
+
+
 @pytest.mark.parametrize("cap", [None, True, "2"])
 async def test_a_cap_that_is_not_a_number_refuses_never_raises(cap: object) -> None:
     v = judge_spend("a", cap, NO_CALLS)  # type: ignore[arg-type]  # a caller error, refused not raised
