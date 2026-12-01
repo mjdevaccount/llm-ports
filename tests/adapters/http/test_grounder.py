@@ -84,3 +84,12 @@ def test_every_non_answer_raises_unavailable(handler: Callable[[httpx.Request], 
 
 def test_the_client_satisfies_the_port() -> None:
     assert isinstance(gh.HttpGrounder("http://g", client=_ok({})), Grounder)
+
+
+def test_the_outage_it_raises_is_the_ports_class() -> None:
+    """`rag.cite.verify` fails soft by catching `ports.GrounderUnavailable`; a re-declared class here would
+    turn every sidecar outage into a propagated exception."""
+    from llm_ports import ports
+    from llm_ports.adapters import http
+
+    assert gh.GrounderUnavailable is ports.GrounderUnavailable is http.GrounderUnavailable

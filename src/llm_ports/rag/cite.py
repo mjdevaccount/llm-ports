@@ -26,8 +26,8 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
@@ -39,6 +39,7 @@ from llm_ports.ports import (
     Chunk,
     CitedAnswer,
     Claim,
+    Generated,
     Generator,
     Grounder,
     GrounderUnavailable,
@@ -54,13 +55,21 @@ MAX_CLAIMS = 3
 MAX_EVIDENCE = 3
 #: The longest reason `verify` keeps from a verdict or an unavailable judge.
 REASON_MAX = 300
-#: The field names `citation_schema` owns; a caller's extra field may not reuse one.
-RESERVED = frozenset({"claims", "text", "evidence_ids"})
+#: The per-claim field names `citation_schema` owns; a caller's claim field may not reuse one.
+CLAIM_RESERVED = frozenset({"text", "evidence_ids"})
+#: The top-level field name `citation_schema` owns; a `before` or `after` field may not reuse it.
+TOP_RESERVED = frozenset({"claims"})
+#: The default description of the claim text, which the model reads in the schema.
+TEXT_DESCRIPTION = "one claim the cited chunks state"
 
 #: Builds the per-call output type from the chunks the call was given.
 SchemaFor = Callable[[Sequence[Chunk]], type[BaseModel]]
 #: Audits the parsed output (as a dict); a non-empty result earns one re-ask.
 CardCheck = Callable[[Mapping[str, Any]], Sequence[Any]]
+#: A call path with `call.generate`'s keywords: `GenerateCiter` calls it with `role` positionally and
+#: `prompt`, `output`, `generator`, `validate`, `retry_message`, `metadata` as keywords, plus `system`
+#: when one was given and `hooks` when they were given.
+CallPath = Callable[..., Awaitable[Generated[Any]]]
 #: How a `verify` run ended.
 VerifyStatus = Literal["not_configured", "ok", "unavailable"]
 
@@ -78,6 +87,8 @@ def citation_schema(
     before: Mapping[str, Any] | None = None,
     after: Mapping[str, Any] | None = None,
     name: str = "CitedCard",
+    claim_name: str = "",
+    text_description: str = TEXT_DESCRIPTION,
 ) -> type[BaseModel]:
     """Return the strict output type for one call: claims that cite only `chunk_ids`.
 
@@ -97,13 +108,17 @@ def citation_schema(
         before: Top-level fields placed before `claims`.
         after: Top-level fields placed after `claims`.
         name: The model's name, which a test stub may dispatch on.
+        claim_name: The claim model's name; empty means `name + "Claim"`. Both names appear in
+            the schema the model reads.
+        text_description: The claim text's description, which the model reads in the schema.
 
     Returns:
         A pydantic model class.
 
     Raises:
         ValueError: `chunk_ids` is empty (a call that can only fail is not made), a bound is below
-            one, or an extra field reuses a name in `RESERVED` or appears twice.
+            one, a claim field reuses a name in `CLAIM_RESERVED`, or a `before` or `after`
+            field reuses `TOP_RESERVED` or appears in both.
     """
     ids = sorted(set(chunk_ids))
     if not ids:
@@ -111,20 +126,23 @@ def citation_schema(
     if min(text_max, max_claims, max_evidence) < 1:
         raise ValueError("text_max, max_claims and max_evidence must each be at least 1")
     extra_claim, head, tail = dict(claim_fields or {}), dict(before or {}), dict(after or {})
-    names = [*extra_claim, *head, *tail]
-    clash = sorted({n for n in names if n in RESERVED or names.count(n) > 1})
+    clash = sorted(
+        {n for n in extra_claim if n in CLAIM_RESERVED}
+        | {n for n in [*head, *tail] if n in TOP_RESERVED}
+        | (head.keys() & tail.keys())
+    )
     if clash:
         raise ValueError(f"field name(s) {clash} are reserved or repeated")
     cite: Any = Literal[tuple(ids)]
     claim = create_model(
-        f"{name}Claim",
+        claim_name or f"{name}Claim",
         __config__=_STRICT,
         text=(
             str,
             Field(
                 pattern=capped_pattern(text_chars, text_max),
                 max_length=text_max,
-                description="one claim the cited chunks state",
+                description=text_description,
             ),
         ),
         evidence_ids=(list[cite], Field(min_length=1, max_length=max_evidence)),
@@ -166,7 +184,8 @@ class GenerateCiter:
 
     Args:
         role: The role the call runs as.
-        generator: The `Generator` the call goes through.
+        generator: The `Generator` the call goes through. None only with a `call_path` that
+            resolves its own.
         schema_for: Builds the output type from the call's chunks; default `citation_schema` over
             their ids.
         validate: Audits the parsed output as a dict; a non-empty result earns one re-ask, after
@@ -175,12 +194,18 @@ class GenerateCiter:
         system: The system text.
         retry_message: The re-ask text from the problems; default `default_retry_message`.
         metadata: Passed to the call path's trace.
+        call_path: The call to make; default `call.generate`. A consumer whose own facade wraps
+            `call.generate` (admission, clocks, per-call hooks) passes it here, so the citer
+            changes nothing about how its calls are made.
+
+    Raises:
+        ValueError: `generator` is None and no `call_path` was given.
     """
 
     def __init__(
         self,
         role: Role,
-        generator: Generator,
+        generator: Generator | None,
         schema_for: SchemaFor = _default_schema,
         validate: CardCheck | None = None,
         *,
@@ -188,7 +213,11 @@ class GenerateCiter:
         system: str = "",
         retry_message: RetryMessage = default_retry_message,
         metadata: Mapping[str, Any] | None = None,
+        call_path: CallPath | None = None,
     ) -> None:
+        if generator is None and call_path is None:
+            raise ValueError("a generator is required unless call_path resolves its own")
+        self._call: CallPath = call_path if call_path is not None else generate
         self._role = role
         self._generator = generator
         self._schema_for = schema_for
@@ -218,17 +247,21 @@ class GenerateCiter:
         def _check(out: BaseModel) -> list[Any]:
             return list(check(out.model_dump())) if check is not None else []
 
+        optional: dict[str, Any] = {}
+        if self._system:
+            optional["system"] = self._system
+        if self._hooks is not None:
+            optional["hooks"] = self._hooks
         t0 = time.monotonic()
-        res = await generate(
+        res = await self._call(
             self._role,
             prompt=q,
             output=self._schema_for(chunks),
             generator=self._generator,
-            hooks=self._hooks,
-            system=self._system,
             validate=_check if check is not None else None,
             retry_message=self._retry_message,
             metadata=self._metadata,
+            **optional,
         )
         output = require_ok(res).model_dump()
         extras = {
@@ -252,7 +285,8 @@ class Verified:
             nothing, or the judge was unavailable by then).
         checker: The checker the last verdict named, else the grounder's `checker` attribute,
             else empty.
-        reason: Why the judge was unavailable, capped at `REASON_MAX`; empty otherwise.
+        reason: Why the judge was unavailable, capped at `REASON_MAX`; empty otherwise. A
+            verdict's own `reason` is capped the same way.
 
     Invariants:
         - `len(verdicts)` equals the number of items given.
@@ -316,16 +350,19 @@ async def verify(items: Sequence[tuple[Claim, Sequence[Chunk]]], grounder: Groun
             rest = (None,) * (n - len(verdicts))
             return Verified("unavailable", (*verdicts, *rest), checker, str(exc)[:REASON_MAX])
         checker = v.checker or checker
-        verdicts.append(v)
+        verdicts.append(replace(v, reason=v.reason[:REASON_MAX]) if len(v.reason) > REASON_MAX else v)
     return Verified("ok", tuple(verdicts), checker)
 
 
 __all__ = [
+    "CLAIM_RESERVED",
     "CLAIM_TEXT_MAX",
     "MAX_CLAIMS",
     "MAX_EVIDENCE",
     "REASON_MAX",
-    "RESERVED",
+    "TEXT_DESCRIPTION",
+    "TOP_RESERVED",
+    "CallPath",
     "CardCheck",
     "GenerateCiter",
     "SchemaFor",

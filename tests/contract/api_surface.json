@@ -1133,14 +1133,17 @@
   "should_ingest"
  ],
  "llm_ports.rag.cite": [
+  "CLAIM_RESERVED",
   "CLAIM_TEXT_MAX",
+  "CallPath",
   "CardCheck",
   "GenerateCiter",
   "MAX_CLAIMS",
   "MAX_EVIDENCE",
   "REASON_MAX",
-  "RESERVED",
   "SchemaFor",
+  "TEXT_DESCRIPTION",
+  "TOP_RESERVED",
   "Verified",
   "VerifyStatus",
   "citation_schema",

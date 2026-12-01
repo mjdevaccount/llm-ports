@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, Field, ValidationError
 
+from llm_ports.call import Hooks
 from llm_ports.ports import Chunk, Citer, Claim, Generated, GenRequest, GrounderUnavailable, GroundingVerdict
 from llm_ports.ports.outcomes import GenerationFailed
 from llm_ports.rag import cite
@@ -90,6 +91,19 @@ class TestCitationSchema:
         with pytest.raises(ValueError, match=r"chunk id|at least 1|reserved or repeated"):
             cite.citation_schema(ids, **kw)
 
+    def test_a_name_may_repeat_across_levels(self) -> None:
+        model = cite.citation_schema(
+            ["a"], claim_fields={"reasoning": (str, ...)}, before={"reasoning": (str, ...), "text": (str, ...)}
+        )
+        assert list(model.model_json_schema()["properties"]) == ["reasoning", "text", "claims"]
+
+    def test_the_names_and_description_the_model_reads_are_the_callers(self) -> None:
+        schema = cite.citation_schema(
+            ["a"], name="PostCard", claim_name="PostClaim", text_description="one factual sentence"
+        ).model_json_schema()
+        assert schema["title"] == "PostCard"
+        assert schema["$defs"]["PostClaim"]["properties"]["text"]["description"] == "one factual sentence"
+
 
 class TestGenerateCiter:
     def test_is_a_citer(self) -> None:
@@ -149,6 +163,44 @@ class TestGenerateCiter:
         gen = _replying(_card())
         await cite.GenerateCiter(ROLE, gen, system="Cite only the notes.", metadata={"k": "v"}).answer("q", CHUNKS)
         assert gen.requests[0].system == "Cite only the notes."
+
+    async def test_a_refused_admission_propagates_as_gated(self) -> None:
+        gen = StubGenerator(None)
+        citer = cite.GenerateCiter(ROLE, gen, hooks=Hooks(admit=lambda _role: "switched off"))
+        with pytest.raises(GenerationFailed) as err:
+            await citer.answer("q", CHUNKS)
+        assert err.value.outcome == "gated" and gen.requests == []
+
+    async def test_a_call_path_replaces_generate_with_the_same_keywords(self) -> None:
+        seen: list[tuple[Any, dict[str, Any]]] = []
+
+        async def facade(role: Any, **kw: Any) -> Generated[Any]:
+            seen.append((role, kw))
+            return Generated(value=kw["output"].model_validate(_card()), outcome="ok", model="requested-m")
+
+        got = await cite.GenerateCiter(ROLE, None, metadata={"k": "v"}, call_path=facade).answer("q", CHUNKS)
+        role, kw = seen[0]
+        assert kw["metadata"] == {"k": "v"}
+        assert role is ROLE
+        assert set(kw) == {"prompt", "output", "generator", "validate", "retry_message", "metadata"}
+        assert kw["generator"] is None and kw["validate"] is None
+        assert got.model == "requested-m"  # no `answered`: the requested model, then the role's
+
+        hooks = Hooks()
+        await cite.GenerateCiter(ROLE, None, system="s", hooks=hooks, call_path=facade).answer("q", CHUNKS)
+        assert seen[1][1]["system"] == "s" and seen[1][1]["hooks"] is hooks
+
+    async def test_the_role_model_is_the_last_fallback(self) -> None:
+        async def facade(_role: Any, **kw: Any) -> Generated[Any]:
+            return Generated(value=kw["output"].model_validate(_card()), outcome="ok")
+
+        got = await cite.GenerateCiter(ROLE, None, call_path=facade).answer("q", CHUNKS)
+        assert got.model == ROLE.resolved_model
+        assert isinstance(got.extras["latency_ms"], int) and got.extras["latency_ms"] >= 0
+
+    def test_needs_a_generator_or_a_call_path(self) -> None:
+        with pytest.raises(ValueError, match="generator is required"):
+            cite.GenerateCiter(ROLE, None)
 
     def test_claims_of_tolerates_a_sparse_output(self) -> None:
         assert cite.claims_of({}) == ()
@@ -222,6 +274,20 @@ class TestVerify:
         assert [s.id for s in items[0][1]] == ["a", "b"]
         got = await cite.verify(items, _Judge())
         assert got.status == "ok" and got.unsupported == ()
+
+    async def test_a_claim_whose_ids_resolve_to_nothing_is_still_judged(self) -> None:
+        judge = _Judge()
+        got = await cite.verify(((Claim("Rates held", ("zz",)), ()),), judge)
+        assert judge.calls == [("Rates held", ())]
+        assert got.unsupported == (0,)
+
+    async def test_a_verdict_reason_is_capped(self) -> None:
+        class Wordy(_Judge):
+            def verdict(self, claim: Claim, spans: Sequence[Chunk]) -> GroundingVerdict:
+                return GroundingVerdict(False, "w" * 1000)
+
+        got = await cite.verify(ITEMS[:1], Wordy())
+        assert got.verdicts[0] is not None and len(got.verdicts[0].reason) == cite.REASON_MAX
 
     def test_cited_skips_an_unknown_id(self) -> None:
         from llm_ports.ports import CitedAnswer

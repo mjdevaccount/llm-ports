@@ -66,6 +66,11 @@ Option 2.
   without the library naming them.
 - A non-`ok` call raises `GenerationFailed`. The `Citer` contract is that a failure propagates,
   as `GenerationFailed`'s own docstring already says.
+- `call_path=` replaces `call.generate` with a consumer's own facade over it (admission, clocks,
+  per-call hooks), called with the same keywords. A citer that bypassed that facade would
+  silently drop what it does.
+- `CitedAnswer.model` is the model that answered (`Generated.answered`), then the requested one,
+  then the role's.
 
 ### `verify`
 
@@ -87,5 +92,8 @@ is the consumer's policy. `Verified.unsupported` names the indexes.
 - Good: a consumer's citer is a `schema_for` and a `validate`. The id grammar, the cap, the re-ask
   and the reporting come with it.
 - Good: a core loop catches `GrounderUnavailable` by type, not by name.
+- Bad: a consumer moving from its own citer must map three things itself: `gated` arrives as
+  `GenerationFailed.outcome == "gated"`, not as its own exception; its fields come from
+  `extras["output"]`; the latency key is `latency_ms`.
 - Bad: rendering the chunks into the prompt stays with the caller. The library does not know the
   corpus's shape.

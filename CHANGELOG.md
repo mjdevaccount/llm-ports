@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format is based on
   length cap inside its pattern. `GenerateCiter` is the `Citer` port over `call.generate`: no
   chunks means no call, a validator earns the role's re-asks and its remaining problems are
   reported in `extras["problems"]`, and the parsed output rides in `extras["output"]`.
+  `call_path=` takes a consumer's own facade over `call.generate` in its place. A non-`ok` call
+  raises `GenerationFailed` with its outcome, `gated` included.
   `verify(items, grounder)` judges each cited claim in a thread and ends `unavailable` on
   `GrounderUnavailable`, leaving the rest unjudged; `cited(answer)` resolves the spans.
 - `grounding.slots.capped_pattern(chars, n)`: a character class with its cap inside the pattern.
