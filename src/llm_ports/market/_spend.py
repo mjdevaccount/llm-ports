@@ -6,7 +6,7 @@ behind, or partly unpriced. So the verdict is never a bare "under/over". It says
 it was, and a cap that cannot be evaluated refuses rather than reading as "$0 spent":
 
     book = SpendBook(lambda: ledger.by_name(hours=24), window="daily")
-    verdict = await book.judge("summaries", cap=2.0, admitted=calls_today)
+    verdict = await book.judge("summaries", 2.0, admitted=calls_today)
     if verdict.refused:
         ...  # verdict.reason names the cap and why
 
@@ -27,6 +27,10 @@ Invariants:
     - `SpendBook.judge`, `SpendBook.spend` and `judge_spend` never raise.
     - An unreadable read is remembered for `dark_ttl_s` (short), a readable one for `ttl_s`, so a
       backend blip costs one short window of refusals and no read per call while it lasts.
+    - Concurrent callers on one event loop share ONE in-flight read: a slow ledger gets one read,
+      not one per call, and an older read can never land after a newer one.
+    - A row with a negative or non-finite cost or unpriced count makes the whole read unreadable:
+      no sum holds it, and a negative row would lower the spend.
     - Empty-while-traffic re-reads once per name per `refetch_s` before calling the spend unknown,
       in case the cached read predates the calls.
 
@@ -35,6 +39,7 @@ Rationale: ADR-0044.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 import time
@@ -96,13 +101,18 @@ class SpendVerdict:
         return self.reason is not None
 
 
+def _amount(x: object) -> bool:
+    """Whether `x` is a finite, non-negative real number (a bool is not an amount)."""
+    return isinstance(x, int | float) and not isinstance(x, bool) and math.isfinite(x) and x >= 0
+
+
 def judge_spend(name: str, cap: float, spend: Spend, *, window: str | None = None) -> SpendVerdict:
     """Judge one name's spend against its USD cap. Pure; never raises.
 
     Args:
         name: The category.
-        cap: The USD cap. A non-finite or negative cap refuses as `unknown` (a cap nothing could
-            meet or exceed is not a cap).
+        cap: The USD cap. A cap that is not a finite, non-negative number (None included) refuses
+            as `unknown`: a cap nothing could meet or exceed is not a cap.
         spend: The ledger's read for the name.
         window: Names the cap's window in the refusal (`"daily"`); None leaves it out.
 
@@ -111,8 +121,9 @@ def judge_spend(name: str, cap: float, spend: Spend, *, window: str | None = Non
     """
     win = f"{window} " if window else ""
     cost = spend.cost_usd
-    if not (math.isfinite(cap) and cap >= 0) or cost is None or not math.isfinite(cost):
-        why = "the cap is not a finite amount" if not (math.isfinite(cap) and cap >= 0) else "its spend is unknown"
+    cap_ok = _amount(cap)
+    if not cap_ok or cost is None or not math.isfinite(cost):
+        why = "its spend is unknown" if cap_ok else "the cap is not a finite amount"
         return SpendVerdict(name, cap, "unknown", spend, f"{CATEGORY_CAPPED}: {name} has a {win}USD cap and {why}")
     if cost >= cap:
         return SpendVerdict(name, cap, "over", spend, f"{CATEGORY_CAPPED}: {name} hit its {win}USD cap (${cap:.2f})")
@@ -142,6 +153,7 @@ class SpendBook:
         "_dark_until",
         "_emit",
         "_fresh_until",
+        "_inflight",
         "_read",
         "_refetched",
         "dark_ttl_s",
@@ -175,6 +187,7 @@ class SpendBook:
         self._fresh_until: float | None = None
         self._dark_until: float | None = None
         self._refetched: dict[str, float] = {}
+        self._inflight: asyncio.Task[None] | None = None
 
     def forget(self) -> None:
         """Drop every cached read, dark mark and refetch mark (a test, a re-seeded ledger)."""
@@ -189,6 +202,8 @@ class SpendBook:
             if rows is not None:
                 got = {}
                 for u in rows:
+                    if not (_amount(u.cost_usd) and _amount(u.n_unpriced)):
+                        raise ValueError(f"a row with cost {u.cost_usd!r} and n_unpriced {u.n_unpriced!r}")
                     if u.name is not None:
                         prev = got.get(u.name, NO_CALLS)
                         cost = None if prev.cost_usd is None else prev.cost_usd + float(u.cost_usd)
@@ -203,26 +218,39 @@ class SpendBook:
         else:
             self._by_name, self._fresh_until, self._dark_until = got, now + self.ttl_s, None
 
+    async def _reload(self) -> dict[str, Spend] | None:
+        """Join this loop's in-flight read, or start one; the table it left."""
+        loop = asyncio.get_running_loop()
+        task = self._inflight
+        if task is None or task.done() or task.get_loop() is not loop:
+            task = self._inflight = loop.create_task(self._load())
+        await asyncio.shield(task)
+        return self._by_name
+
     async def _table(self) -> dict[str, Spend] | None:
         now = self._clock()
         if self._dark_until is not None and now < self._dark_until:
             return None
         if self._by_name is None or self._fresh_until is None or now >= self._fresh_until:
-            await self._load()
+            return await self._reload()
         return self._by_name
 
-    async def spend(self, name: str, *, admitted: int = 0) -> Spend:
+    async def spend(self, name: str, *, admitted: int) -> Spend:
         """The ledger's spend for `name`, cached. Never raises.
 
         Args:
             name: The category.
             admitted: Calls the consumer's own store admitted for `name` in the window: the
-                evidence that a ledger with no calls for it is dark rather than quiet.
+                evidence that a ledger with no calls for it is dark rather than quiet. Required, so
+                the guard cannot be skipped by leaving it out; a value that is not a non-negative
+                int reads as `UNKNOWN`.
 
         Returns:
             The spend; `UNKNOWN` when the ledger is unreadable or dark for this name, `NO_CALLS`
             when it is readable and holds none (with too little traffic to say otherwise).
         """
+        if isinstance(admitted, bool) or not isinstance(admitted, int) or admitted < 0:
+            return UNKNOWN
         try:
             table = await self._table()
             if table is None:
@@ -232,19 +260,18 @@ class SpendBook:
                 last = self._refetched.get(name)
                 if last is None or now - last >= self.refetch_s:
                     self._refetched[name] = now
-                    await self._load()
-                    table = self._by_name
+                    table = await self._reload()
                     if table is None:
                         return UNKNOWN
                 if name not in table:
                     self._emit(logging.WARNING, "market_spend_dark", {"name": name, "admitted": admitted})
                     return UNKNOWN
             return table.get(name, NO_CALLS)
-        except Exception as exc:  # an injected clock or a hook that raises: unknown, never zero
+        except Exception as exc:  # an injected clock that raises: unknown, never zero
             self._emit(logging.WARNING, "market_spend_unreadable", {"reason": f"{type(exc).__name__}: {exc}"[:200]})
             return UNKNOWN
 
-    async def judge(self, name: str, cap: float, *, admitted: int = 0) -> SpendVerdict:
+    async def judge(self, name: str, cap: float, *, admitted: int) -> SpendVerdict:
         """Judge `name` against `cap` from the cached ledger (`spend`, then `judge_spend`). Never raises.
 
         Args:
