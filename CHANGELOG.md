@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.44.0] - 2026-12-01
+
 ### Added
 
 - **`rag.cite`: a working `Citer`** (ADR-0040). `citation_schema(chunk_ids)` builds the strict
