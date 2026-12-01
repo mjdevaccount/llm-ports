@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `call.verified`: ask a role up to `attempts` times for an answer that passes a check, ending
+  in a named verdict (`verified`, `rejected`, `gated`, `error`) on a `Verified` result with
+  `value`, `attempts`, `reason` and `generated`. It is `call.generate`'s own re-ask
+  (`Role.output_retries`), so the attempt count is the call's `retries` plus one, the count every
+  generation's trace metadata records; both the budget and the count are per fallback tier. The
+  check (`call.Check`, returning `Problem`s) also runs once more on an answer that came back with
+  no problems. A `call_path` seam lets a consumer's facade make the call.
+
 ## [1.47.0] - 2026-12-01
 
 ### Added

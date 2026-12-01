@@ -371,6 +371,7 @@
   "AdmitHook",
   "BELT_REASON",
   "CallPath",
+  "Check",
   "DEADLINE_GRACE_S",
   "GATES_DROPPED",
   "GATES_FAILED",
@@ -384,6 +385,8 @@
   "OUTPUT_TRACE_MAX",
   "TraceHook",
   "TurnOptions",
+  "Verified",
+  "VerifiedVerdict",
   "chat",
   "chat_request_for",
   "consistency",
@@ -402,7 +405,8 @@
   "settle",
   "stream",
   "tools",
-  "tracer_trace"
+  "tracer_trace",
+  "verified"
  ],
  "llm_ports.call.consistency": [
   "Consensus",

@@ -22,6 +22,11 @@ hold. A belt hit means the text does not ship, whatever the validator said.
 
 `settle` is the pure half (prune, render, belt) and `grounded` is the call followed by `settle`.
 
+`verified` is the shape with nothing to prune: the answer passes its check whole or not at all.
+It allows `attempts` tries per tier, using `call.generate`'s own re-ask (`Role.output_retries`), so
+the attempt count is the call's `retries` plus one: one loop and one counter, the same ones every
+generation records in its trace metadata.
+
 Invariants:
     - `verdict == "spoke"` exactly when the call ended `ok`, `prune` returned something other
       than None and `belt` found nothing; only then is the text meant to ship. An empty container
@@ -38,7 +43,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal, overload
 
 from llm_ports.call._generate import generate
@@ -274,13 +279,123 @@ async def grounded(
     )
 
 
+#: How a verified generation ended.
+VerifiedVerdict = Literal["verified", "rejected", "gated", "error"]
+#: Checks one answer: its problems, empty when it passes.
+type Check[T] = Callable[[T], Sequence[Problem]]
+
+
+def _said(problems: Sequence[Any]) -> str:
+    """`describe` for `Problem`s; any other finding (a gate's) as its text."""
+    return "; ".join(describe([p]) if isinstance(p, Problem) else str(p) for p in problems)
+
+
+@dataclass(frozen=True)
+class Verified[T]:
+    """The end of one verified generation.
+
+    Attributes:
+        verdict: `verified` when the last answer passed its check, `rejected` when every attempt
+            failed it, `gated` when the call was refused before any answer, `error` when it did
+            not end `ok`. A role gate (`Role.gates`) that still refuses the last answer ends the
+            call `invalid`, so it is an `error` here, not `gated`.
+        value: The answer that passed; None on any other verdict.
+        attempts: Answers the tier that ended the call gave, the first included; 0 when gated,
+            None on `error`. Each tier of a fallback chain gets the same budget, so a call that
+            fell over counts only the last tier's answers (`Generated.stamp["fallback_depth"]`
+            says how far it fell).
+        reason: The last check's problems on `rejected` (`grounding.describe` for a `Problem`, the
+            text of any other finding), the call's reason
+            on `gated` or `error`, else None.
+        generated: The call's result.
+    """
+
+    verdict: VerifiedVerdict
+    value: T | None = None
+    attempts: int | None = 0
+    reason: str | None = None
+    generated: Generated[Any] | None = None
+
+
+async def verified[T](
+    role: Role,
+    *,
+    prompt: str,
+    output: type[T],
+    check: Check[T],
+    attempts: int = 2,
+    generator: Generator | None = None,
+    call_path: CallPath | None = None,
+    retry: RetryMessage = retry_message,
+    settings: Mapping[str, Any] | None = None,
+    metadata: Mapping[str, Any] | None = None,
+    reason_max: int = GROUNDED_REASON_MAX,
+) -> Verified[T]:
+    """Ask `role` up to `attempts` times for an answer that passes `check`.
+
+    Args:
+        role: The role to call; its `output_retries` is replaced by `attempts - 1`.
+        prompt: The prompt text.
+        output: The answer type.
+        check: Returns the answer's problems; an empty result passes it. The call path runs it
+            as its validator, and it runs once more on an answer that came back with no
+            problems, so a call path that drops `validate` cannot pass an unchecked answer;
+            a check that is costly runs twice on a passing answer. If that second run raises,
+            the verdict is `error`.
+        attempts: Answers allowed per tier, the first included; at least 1.
+        generator: As in `grounded`.
+        call_path: As in `grounded`.
+        retry: Builds each re-ask's text from the last answer's problems.
+        settings: Passed to the call.
+        metadata: Passed to the call.
+        reason_max: The cut for `reason` (`REASON_MAX` for an `error`).
+
+    Returns:
+        A `Verified`. A model, wire or gate failure is a verdict, never an exception.
+
+    Raises:
+        ValueError: `attempts` is below 1, or `generator` is None and no `call_path` was given.
+    """
+    if attempts < 1:
+        raise ValueError(f"attempts must be at least 1, got {attempts}")
+    if generator is None and call_path is None:
+        raise ValueError("a generator is required unless call_path resolves its own")
+    call: CallPath = call_path if call_path is not None else generate
+    res = await call(
+        replace(role, output_retries=attempts - 1),
+        prompt=prompt,
+        output=output,
+        generator=generator,
+        validate=check,
+        retry_message=retry,
+        settings=settings,
+        metadata=metadata,
+    )
+    if res.outcome == "gated":
+        return Verified(verdict="gated", attempts=0, reason=(res.reason or "")[:reason_max], generated=res)
+    if res.outcome != "ok" or res.value is None or res.retries is None:
+        return Verified(verdict="error", attempts=None, reason=(res.reason or res.outcome)[:REASON_MAX], generated=res)
+    used = res.retries + 1
+    try:
+        problems = res.problems or tuple(check(res.value))
+    except Exception as exc:
+        return Verified(verdict="error", attempts=None, reason=f"check raised: {exc!r}"[:REASON_MAX], generated=res)
+    if problems:
+        return Verified(verdict="rejected", attempts=used, reason=_said(problems)[:reason_max], generated=res)
+    return Verified(verdict="verified", value=res.value, attempts=used, generated=res)
+
+
 __all__ = [
     "BELT_REASON",
     "GROUNDED_REASON_MAX",
     "GROUNDED_SCORES",
     "CallPath",
+    "Check",
     "Grounded",
     "GroundedVerdict",
+    "Verified",
+    "VerifiedVerdict",
     "grounded",
     "settle",
+    "verified",
 ]
