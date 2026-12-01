@@ -418,6 +418,7 @@
   "numbers_from_inputs",
   "prose",
   "schema_complete",
+  "schema_complete_by_pack",
   "score_all",
   "score_one",
   "ungrounded_refusals"

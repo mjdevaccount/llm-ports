@@ -58,7 +58,7 @@ class Store(Protocol):
             date_to: Upper bound on `Chunk.as_of`; None leaves it open.
 
         Raises:
-            Whatever the store raises: a store failure is not "nothing found", so it propagates.
+            Exception: Whatever the store raises; a store failure is not "nothing found", so it propagates.
         """
         ...
 
@@ -174,7 +174,7 @@ class HybridRetriever:
             The chunks and the stage endings. Never raises for a model failure.
 
         Raises:
-            Whatever the store raises.
+            Exception: Whatever the store raises.
         """
         q = q.strip()
         if not q or k <= 0:

@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.39.0] - 2026-11-30
+
 ### Added
 
 - **`rag.fuse` and `rag.retrieve.HybridRetriever`: rank fusion and a reference `Retriever`.**
@@ -21,11 +23,30 @@ All notable changes to this project are documented here. The format is based on
   the consumer's store for its legs at pool width, fuses and reranks; a failed embedding sends the
   store no vector so a keyword leg still answers (`rag_embed_fallback`). `retrieve` returns the
   chunks with each stage's ending (`Retrieval`); `search` is the port. Assessment section 3, item 6.
+
+## [1.38.0] - 2026-11-30
+
+### Added
+
+- **`prompts.PackManifest.nullable`**: the index-free output paths (`items[].stop`) where a pack's
+  prompt makes None an answer ("else null"). Validated at load (an indexed or repeated path fails
+  the manifest). Existing manifests are unchanged, and so are their identities.
+- **`call.graders.schema_complete_by_pack(nullable_of)`**: `schema_complete` that reads those paths
+  per call off `role.pack`, for a table entry (`{**GRADERS, "schema_complete": ...}`). A dict reply
+  has no annotations to read, so a field the prompt makes nullable failed every honest null under
+  the built-in entry. A role with no pack, a non-dict reply or a pack with no path scores exactly as
+  before; a lookup that raises is a `CRASHED` score.
 - `docs/design/ASSESSMENT-2026-11.md`: a functional assessment of the library at 1.37.0. Ranked
   defects and gaps with their evidence, what retrieval offers for citations and what it does not,
   the proposed single grounded-generation path, and the plan. No code changed.
 
 ### Fixed
+
+- **`call.graders.echo` no longer reads a URL as prose.** Every http(s) URL in the reply is blanked
+  before its sentences are split. Split on `.`, a URL read as sentence fragments of 40 characters
+  or more, so a reply that kept the source links its prompt handed it was scored as copying the
+  prompt. Prose copied around a URL is still read, and a reply with no URL scores exactly as
+  before. Expect `echo` failures to fall on roles whose replies carry their sources' links.
 
 - **`evals.claim_judge.read_verdict` no longer passes an evidence-free verdict (ADR-0035).** On a
   `grounding` question, a `supported` or `derived` verdict with neither a quote nor a fact id is
