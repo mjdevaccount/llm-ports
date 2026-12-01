@@ -35,7 +35,7 @@ from llm_ports._extras import extra
 from llm_ports._headers import HEADER_VALUE_RULE, header_value_ok
 from llm_ports.call.models import ModelInfo, ProviderSpec, TableInvalid, translate_settings
 from llm_ports.call.providers import BuildDeps, Built
-from llm_ports.observability import EventHook, log_events
+from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import (
     Chat,
     ChatRequest,
@@ -58,8 +58,6 @@ with extra("pydantic-ai"):
     from llm_ports.adapters.pydantic_ai._embedder import PydanticAIEmbedder, openai_compatible_embeddings
     from llm_ports.adapters.pydantic_ai._generator import PydanticAIGenerator, openai_compatible
 
-_log_event = log_events("llm_ports.call")
-
 
 class _Translating:
     """Translates a request's settings for its model, warning once per dropped setting and model.
@@ -70,7 +68,7 @@ class _Translating:
     def __init__(self, models: Sequence[ModelInfo], *, provider: str, on_event: EventHook | None) -> None:
         self._models = {m.id: m for m in models}
         self._provider = provider
-        self._emit = on_event or _log_event
+        self._emit = guarded_events(on_event, "llm_ports.call")
         self._warned: set[tuple[str, str]] = set()
 
     async def aclose(self) -> None:

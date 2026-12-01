@@ -44,7 +44,7 @@ from collections.abc import Callable, Mapping
 from typing import Any, Unpack
 
 from llm_ports._extras import extra
-from llm_ports.observability import EventHook, NoopGeneration, log_events
+from llm_ports.observability import EventHook, NoopGeneration, guarded_events
 from llm_ports.ports import EndFields, Generation
 
 with extra("langfuse"):
@@ -170,7 +170,7 @@ class LangfuseTracer:
         self._ttl = prompt_cache_ttl_s
         self._hold = warn_hold_s
         self._clock = clock
-        self._on_event = on_event or log_events(__name__)
+        self._on_event = guarded_events(on_event, __name__)
         self._quiet_until = 0.0
 
     def _warn(self, action: str, exc: Exception) -> None:

@@ -40,8 +40,10 @@ from typing import Any, TypedDict, Unpack
 from llm_ports import ports
 from llm_ports.call._generate import (
     Hooks,
+    _admit,
     _call_failed,
     _event,
+    _guarded,
     _log_event,
     _NotOk,
     _null_trace,
@@ -129,7 +131,7 @@ def _refused(role: Role, req: ChatRequest, output: type[Any], h: Hooks) -> Gener
             reason = f"unsupported: model {info.key!r} ({info.id}) does not state {', '.join(lacks)}"
             _event(h, logging.WARNING, "llm_call_failed", role=role.name, outcome="request_fault", reason=reason)
             return _refusal(req, ports.failure("unsupported", reason=reason))
-    why = h.admit(role) if h.admit is not None else None
+    why = _admit(h, role)
     return None if why is None else _refusal(req, ports.failure("gated", reason=why))
 
 
@@ -230,7 +232,7 @@ async def stream[T](
     system = opts.get("system", "")
     counter = opts.get("counter")
     metadata = opts.get("metadata") or {}
-    h = opts.get("hooks") or Hooks()
+    h = _guarded(opts.get("hooks") or Hooks())
     emit = h.on_event or _log_event
     loop = asyncio.get_running_loop()
     clocks = Deadline(total_s=role.resolved_timeout_s).start(loop.time())

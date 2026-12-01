@@ -22,7 +22,7 @@ import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from llm_ports.observability._events import EventHook, log_events
+from llm_ports.observability._events import EventHook, guarded_events
 from llm_ports.observability._noop import NoopGeneration
 from llm_ports.observability._observation import record_tool
 from llm_ports.observability._payload import deliver_or_raise
@@ -64,7 +64,7 @@ class TeeTracer:
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._sinks = [_Sink(f"{i}:{type(t).__name__}", t) for i, t in enumerate(tracers)]
-        self._emit: EventHook = on_event or log_events("llm_ports.observability")
+        self._emit: EventHook = guarded_events(on_event, "llm_ports.observability")
         self._hold = hold_s
         self._clock = clock
 

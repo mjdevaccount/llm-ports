@@ -24,9 +24,7 @@ import logging
 from collections.abc import Callable, Iterable
 
 from llm_ports.market._registry import ActionRegistry
-from llm_ports.observability import EventHook, log_events
-
-_log_event = log_events("llm_ports.market")
+from llm_ports.observability import EventHook, guarded_events
 
 
 def parse_names(raw: str) -> frozenset[str]:
@@ -66,7 +64,7 @@ class KillSwitch:
         self._read = read
         self._registry = registry
         self._default = frozenset(default)
-        self._emit = on_event or _log_event
+        self._emit = guarded_events(on_event, "llm_ports.market")
         self._keys: frozenset[str] | None = None
 
     @property

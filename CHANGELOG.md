@@ -7,6 +7,25 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `observability.guarded_events(hook, logger)`, `observability.hook_failed(emit, hook, exc)` and
+  the event name `observability.HOOK_FAILED` (`llm_hook_failed`): the one guard for consumer
+  callbacks (ADR-0036).
+
+### Fixed
+
+- **A consumer callback that raises no longer breaks the call (ADR-0036).** A raising `on_event`
+  (on `Hooks`, any adapter, the tee, evals and market components), `Hooks.on_ok`,
+  `Hooks.on_scores` or a generation's `score` is reported as `llm_hook_failed` and the result is
+  returned; before, `generate` raised after a paid-for reply, and a chat stream whose hook raised
+  at the deadline never yielded `Finished`. A raising `Hooks.admit` refuses the call as `gated`
+  (`admit hook raised: ...`). A raising `Hooks.generator_for` ends that tier as an `internal`
+  failure with nothing sent, where `generate` raised after the first tier's paid call. A tracer
+  that raises on open gets a `NoopGeneration`, reported as `llm_hook_failed` on the logger
+  `llm_ports.observability`; a raising tee hook no longer stops later sinks;
+  `OtelGeneration.end` always ends its span.
+
 ## [1.41.0] - 2026-11-30
 
 ### Added
