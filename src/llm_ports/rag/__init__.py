@@ -1,5 +1,9 @@
-"""Retrieval helpers: text chunking (`chunking`) and retrieval metrics (`metrics`)."""
+"""Retrieval helpers.
 
-from llm_ports.rag import chunking, metrics
+Text chunking (`chunking`), rank fusion and a reranking that falls back (`fuse`), a reference
+`Retriever` (`retrieve`), and retrieval metrics (`metrics`).
+"""
 
-__all__ = ["chunking", "metrics"]
+from llm_ports.rag import chunking, fuse, metrics, retrieve
+
+__all__ = ["chunking", "fuse", "metrics", "retrieve"]
