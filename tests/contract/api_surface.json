@@ -124,8 +124,10 @@
   "LangfuseGeneration",
   "LangfusePromptSource",
   "LangfuseTracer",
+  "LangfuseUsageLedger",
   "experiments",
   "labels",
+  "ledger",
   "prompt_source",
   "tracer"
  ],
@@ -151,6 +153,14 @@
   "example_of_score",
   "parse_name",
   "score_name"
+ ],
+ "llm_ports.adapters.langfuse.ledger": [
+  "ENDPOINT",
+  "LangfuseUsageLedger",
+  "ROW_LIMIT",
+  "USAGE_READ_FAILED",
+  "USAGE_TRUNCATED",
+  "query"
  ],
  "llm_ports.adapters.langfuse.prompt_source": [
   "DEFAULT_CACHE_TTL_S",
@@ -1030,6 +1040,15 @@
   "USAGE_REASONING",
   "USAGE_UNMEASURED"
  ],
+ "llm_ports.observability.usage_ledger": [
+  "Cell",
+  "LedgerRow",
+  "full_page",
+  "newest",
+  "priced_cells",
+  "rollup_days",
+  "rollup_names"
+ ],
  "llm_ports.ports": [
   "Answered",
   "Attempt",
@@ -1045,6 +1064,7 @@
   "CostSource",
   "CountMethod",
   "Counted",
+  "DaySpend",
   "Deadline",
   "EmbedInput",
   "Embedded",
@@ -1070,9 +1090,11 @@
   "JsonOutput",
   "Judge",
   "JudgeVerdict",
+  "LastCall",
   "Limiter",
   "Message",
   "NOT_THE_INPUT_OUTCOMES",
+  "NameUsage",
   "OMITTED_MARKER",
   "OUTCOME_FOR",
   "Outcome",
@@ -1104,6 +1126,7 @@
   "Tracer",
   "UnifiedFinish",
   "Usage",
+  "UsageLedger",
   "Validator",
   "WarningKind",
   "WirePolicy",

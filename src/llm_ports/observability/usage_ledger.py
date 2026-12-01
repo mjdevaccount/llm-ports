@@ -1,0 +1,216 @@
+"""The honesty rules of a usage ledger read, over rows an adapter has already normalised.
+
+A tracing backend's metrics endpoint answers with SUMS per (name, model, time bucket). Four ways
+those sums lie about spend, and the rule here for each:
+
+- A truncated answer understates the ledger. A page that reached the row cap is unreadable
+  (`full_page`), never a sum.
+- A cost sum hides unpriced calls: 777 calls of which 3 were priced sum positive and look
+  priced. Unpriced is counted per (name, model) cell from a separate priced count
+  (`priced_cells`), and a missing priced count makes every call unpriced (fails closed).
+- A cell that reported no tokens is counted (`n_untokened`), not read as zero usage.
+- A side (input, output) the rows never carried is unknown (None), never 0 tokens.
+
+Gap-filled empty buckets are the adapter's to drop before rows reach here.
+
+Invariants:
+    - Pure: no I/O, no clock.
+    - `rollup_names` and `rollup_days` never raise on rows built as `LedgerRow`.
+
+Rationale: ADR-0043.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from llm_ports.ports._ledger import DaySpend, NameUsage
+
+#: (name, model): the cell unpriced calls are counted in.
+Cell = tuple[str | None, str | None]
+
+
+@dataclass(frozen=True)
+class LedgerRow:
+    """One (name, model, bucket) row of a metrics answer, normalised.
+
+    Attributes:
+        name: The call name.
+        model: The model the backend recorded.
+        bucket: Start of the time bucket (UTC-aware), or None when absent or unparseable.
+        calls: Calls in the row.
+        cost_usd: Summed cost (0 when absent: `n_unpriced` says how much of it is missing).
+        tokens: Summed total tokens.
+        input_tokens: Summed input tokens, or None when the backend did not return that side.
+        output_tokens: Summed output tokens, or None when the backend did not return that side.
+        latency_ms: Mean latency of the row's calls in milliseconds.
+    """
+
+    name: str | None
+    model: str | None
+    bucket: datetime | None
+    calls: float
+    cost_usd: float = 0.0
+    tokens: float = 0.0
+    input_tokens: float | None = None
+    output_tokens: float | None = None
+    latency_ms: float = 0.0
+
+
+def full_page(rows: int, cap: int) -> bool:
+    """Return True when an answer of `rows` rows may have been cut at the backend's `cap`.
+
+    Args:
+        rows: Rows the answer held (gap-fill rows included: they count against the cap).
+        cap: The row limit the query asked for.
+
+    Returns:
+        True when `rows` >= `cap`: the read is unreadable, not a sum. Never raises.
+    """
+    return rows >= cap
+
+
+def priced_cells(counts: Iterable[tuple[str | None, str | None, float]]) -> dict[Cell, int]:
+    """Fold (name, model, calls) rows of a per-cost-key count into priced calls per cell.
+
+    A backend that explodes each priced call into one row per cost key (input, output, total)
+    gives no row at all for a call it never priced. Every priced call carries at least one key,
+    so the MAX count over a cell's keys is at most its priced calls: a lower bound whose error
+    runs toward "unpriced", the side that fails closed.
+
+    Args:
+        counts: One (name, model, calls) per (name, model, cost key) row.
+
+    Returns:
+        {(name, model): priced calls, a lower bound}. Never raises on numeric `calls`.
+    """
+    out: dict[Cell, int] = {}
+    for name, model, n in counts:
+        out[(name, model)] = max(out.get((name, model), 0), int(n))
+    return out
+
+
+@dataclass
+class _Acc:
+    n: int = 0
+    cost_usd: float = 0.0
+    tokens: int = 0
+    n_unpriced: int = 0
+    n_untokened: int = 0
+    lat: float = 0.0
+    last_ts: datetime | None = None
+    io: dict[str, int] = field(default_factory=dict)
+
+
+def _rollup(
+    rows: Iterable[LedgerRow], key: Callable[[LedgerRow], tuple[Any, ...]], priced: Mapping[Cell, int] | None
+) -> dict[tuple[Any, ...], _Acc]:
+    """Fold rows into per-key sums; unpriced per (name, model) cell (see the module docstring).
+
+    A key holding a whole cell gets that cell's unpriced count exactly; a key holding a slice of
+    it (one day) gets min(slice calls, cell unpriced), an upper bound on its own share.
+    """
+    cells: dict[tuple[Any, ...], list[Any]] = {}  # (*key, model) -> [calls, tokens, cell]
+    whole: dict[Cell, float] = {}
+    out: dict[tuple[Any, ...], _Acc] = {}
+    for r in rows:
+        k, c = key(r), (r.name, r.model)
+        whole[c] = whole.get(c, 0.0) + r.calls
+        cell = cells.setdefault((*k, r.model), [0.0, 0.0, c])
+        cell[0] += r.calls
+        cell[1] += r.tokens
+        acc = out.setdefault(k, _Acc())
+        acc.n += int(r.calls)
+        acc.cost_usd += r.cost_usd
+        acc.tokens += int(r.tokens)
+        for side, v in (("input", r.input_tokens), ("output", r.output_tokens)):
+            if v is not None:
+                acc.io[side] = acc.io.get(side, 0) + int(v)
+        acc.lat += r.latency_ms * r.calls
+        if r.bucket is not None and (acc.last_ts is None or r.bucket > acc.last_ts):
+            acc.last_ts = r.bucket
+    for (*head, _model), (n, t, c) in cells.items():
+        acc = out[tuple(head)]
+        if t == 0:
+            acc.n_untokened += int(n)
+        # No priced row for a cell = none of its calls priced; no priced read = all unpriced.
+        unpriced = n if priced is None else max(0.0, whole[c] - priced.get(c, 0))
+        acc.n_unpriced += int(min(n, unpriced))
+    return out
+
+
+_EPOCH = datetime.min.replace(tzinfo=UTC)
+
+
+def rollup_names(
+    rows: Iterable[LedgerRow], *, errors: Mapping[str | None, int], priced: Mapping[Cell, int] | None
+) -> list[NameUsage]:
+    """Usage per call name, newest bucket first.
+
+    Args:
+        rows: The window's rows, gap-fill already dropped.
+        errors: Error-level calls per name over the same window.
+        priced: `priced_cells` over the same window, or None when that read failed (every call
+            then counts unpriced).
+
+    Returns:
+        One `NameUsage` per name, sorted by `last_ts` descending (None last). Never raises.
+    """
+    out = [
+        NameUsage(
+            name,
+            a.n,
+            errors.get(name, 0),
+            a.tokens,
+            a.cost_usd,
+            a.n_unpriced,
+            a.n_untokened,
+            a.last_ts,
+            a.lat / a.n / 1000.0 if a.n else None,
+        )
+        for (name,), a in _rollup(rows, lambda r: (r.name,), priced).items()
+    ]
+    out.sort(key=lambda u: u.last_ts or _EPOCH, reverse=True)
+    return out
+
+
+def rollup_days(rows: Iterable[LedgerRow], *, priced: Mapping[Cell, int] | None) -> list[DaySpend]:
+    """Spend per (UTC day, model, name), newest day first and costliest first within a day.
+
+    Args:
+        rows: The window's day-bucketed rows, gap-fill already dropped.
+        priced: `priced_cells` over the same window, or None when that read failed.
+
+    Returns:
+        One `DaySpend` per (day, model, name). A token side no row carried is None. Never raises.
+    """
+    acc = _rollup(rows, lambda r: (r.bucket.date() if r.bucket else None, r.model, r.name), priced)
+    out = [
+        DaySpend(
+            day,
+            model,
+            name,
+            a.n,
+            a.tokens,
+            a.io.get("input"),
+            a.io.get("output"),
+            a.cost_usd,
+            a.n_unpriced,
+            a.n_untokened,
+        )
+        for (day, model, name), a in acc.items()
+    ]
+    out.sort(key=lambda s: (s.day.isoformat() if s.day else "", s.cost_usd), reverse=True)
+    return out
+
+
+def newest(buckets: Iterable[datetime | None]) -> datetime | None:
+    """Return the latest non-None bucket, or None when there is none. Never raises on datetimes."""
+    ts = [b for b in buckets if b is not None]
+    return max(ts) if ts else None
+
+
+__all__ = ["Cell", "LedgerRow", "full_page", "newest", "priced_cells", "rollup_days", "rollup_names"]

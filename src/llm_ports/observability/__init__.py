@@ -1,7 +1,8 @@
 """Observation of port calls.
 
 `observe`, `record`, the fan-out `TeeTracer`, the null sink, event hooks, the caller's context
-variables, the pinned OpenTelemetry names (`observability.semconv`), and what a running call is
+variables, the pinned OpenTelemetry names (`observability.semconv`), the usage-ledger folds
+(`observability.usage_ledger`), and what a running call is
 doing before any tracer sees it (`InFlight`, `TurnClock`).
 """
 
