@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.43.0] - 2026-11-30
+
 ### Added
 
 - **`prompts.template_environment(loader=None)`**: the sandboxed Jinja2 environment packs render
