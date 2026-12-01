@@ -7,6 +7,25 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.41.0] - 2026-11-30
+
+### Added
+
+- **`ports.measured_tokens(res)`, `ports.strict_sum(a, b)`, `ports.not_the_input(res)`**: the two
+  questions a batch producer asks of every `Generated`. `measured_tokens` is `(input, output)` only
+  when every request reported usage, else `(None, None)`, so a reply with no usage block is never
+  booked as a free call. `strict_sum` adds counts across calls and stays None once any part is
+  unknown (`Usage.__add__` sums the requests of one call and is unchanged). `not_the_input` is True
+  for `gated`, `unavailable` and a `failure.kind == "internal"`: an outcome that says nothing about
+  the item sent, which a batch defers uncharged (`NOT_THE_INPUT_OUTCOMES`).
+- **`observability.InFlight`**: a registry of the calls running right now, `track(**labels)` around
+  a call and `snapshot()` for a status page (labels plus `elapsed_s`). It is not a sink, so it works
+  with every tracer off; an exception or a cancel removes the entry.
+- **`observability.TurnClock`**: a streamed turn's caller-side timing. `seen(now)` marks the first
+  delivered event (`first_event_s`), and `meta(held)` adds it and `cache_hit_share`
+  (`usage_cache_read / usage_input`, None when either is unmeasured) to the metadata a trace hook
+  writes as the generation ends.
+
 ## [1.40.0] - 2026-11-30
 
 ### Added

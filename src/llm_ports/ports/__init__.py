@@ -56,6 +56,7 @@ from llm_ports.ports._protocols import (
     Tracer,
 )
 from llm_ports.ports._resilience import Deadline, RetryRule, SlotWaitExceeded, WirePolicy
+from llm_ports.ports._tally import NOT_THE_INPUT_OUTCOMES, measured_tokens, not_the_input, strict_sum
 from llm_ports.ports._types import (
     Chunk,
     CitedAnswer,
@@ -89,6 +90,7 @@ from llm_ports.ports._usage import (
 
 __all__ = [
     "FAILURE_KINDS",
+    "NOT_THE_INPUT_OUTCOMES",
     "OMITTED_MARKER",
     "OUTCOME_FOR",
     "RETRYABLE",
@@ -164,5 +166,8 @@ __all__ = [
     "WirePolicy",
     "failure",
     "json_output",
+    "measured_tokens",
+    "not_the_input",
     "outcomes",
+    "strict_sum",
 ]
