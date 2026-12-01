@@ -42,9 +42,23 @@ ID = re.compile(r"^[a-z_:]+$")
 SLOT = re.compile(r"\{([a-z_:]+)\}")
 
 
+def capped_pattern(chars: str, n: int) -> str:
+    """Return `^chars{0,n}$`: a run of `chars` with its length cap inside the pattern.
+
+    A schema-to-grammar compiler may drop `maxLength` on a string that has a `pattern`, so a cap
+    stated only as `max_length` is checked after the model has spent its tokens. Inside the pattern,
+    the grammar cannot type a character past it.
+
+    Args:
+        chars: One regex character class, e.g. `PROSE_CHARS`.
+        n: The most characters.
+    """
+    return rf"^{chars}{{0,{n}}}$"
+
+
 def prose_pattern(n: int) -> str:
     """Return the pattern for a words-only run of at most `n` characters, the cap inside the grammar."""
-    return rf"^{PROSE_CHARS}{{0,{n}}}$"
+    return capped_pattern(PROSE_CHARS, n)
 
 
 def slot_pattern(ids: Iterable[str], n: int) -> str:
@@ -159,6 +173,7 @@ __all__ = [
     "PROSE_PATTERN",
     "SLOT",
     "belt",
+    "capped_pattern",
     "cited",
     "fill",
     "loose",

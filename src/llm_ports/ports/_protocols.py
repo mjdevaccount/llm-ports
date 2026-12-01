@@ -107,6 +107,14 @@ class Citer(Protocol):
         ...
 
 
+class GrounderUnavailable(Exception):
+    """A `Grounder` could not reach a verdict: the judge is down, refused, or answered garbage.
+
+    The one exception the `Grounder` port names. An unreachable judge is never `supported`; the
+    caller decides how to fail soft (`rag.cite.verify` stops checking and says so).
+    """
+
+
 @runtime_checkable
 class Grounder(Protocol):
     """Groundedness: one claim checked against the spans it cites."""
@@ -119,6 +127,9 @@ class Grounder(Protocol):
         Args:
             claim: The claim to check.
             spans: The chunks the claim cites, already resolved by the caller.
+
+        Raises:
+            GrounderUnavailable: The judge could not answer. Never a guessed verdict.
 
         Invariants:
             - A claim with no spans is never `supported`.

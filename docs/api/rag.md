@@ -2,6 +2,12 @@
 
 ::: llm_ports.rag
 
+## `llm_ports.rag.cite`
+
+::: llm_ports.rag.cite
+    options:
+      show_root_heading: false
+
 ## `llm_ports.rag.chunking`
 
 ::: llm_ports.rag.chunking
