@@ -894,8 +894,10 @@
   "sync_all"
  ],
  "llm_ports.observability": [
+  "ELAPSED_DIGITS",
   "EventHook",
   "HOOK_FAILED",
+  "InFlight",
   "LIVE_SOURCE",
   "NoopGeneration",
   "NoopTracer",
@@ -905,6 +907,7 @@
   "STATUS_MAX",
   "TeeGeneration",
   "TeeTracer",
+  "TurnClock",
   "UNMEASURED_KEY",
   "current_feature",
   "current_source",
@@ -998,6 +1001,7 @@
   "JudgeVerdict",
   "Limiter",
   "Message",
+  "NOT_THE_INPUT_OUTCOMES",
   "OMITTED_MARKER",
   "OUTCOME_FOR",
   "Outcome",
@@ -1034,7 +1038,10 @@
   "WirePolicy",
   "failure",
   "json_output",
-  "outcomes"
+  "measured_tokens",
+  "not_the_input",
+  "outcomes",
+  "strict_sum"
  ],
  "llm_ports.ports.outcomes": [
   "CHAIN_LIMIT",
