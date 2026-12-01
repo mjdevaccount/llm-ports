@@ -1,4 +1,4 @@
-"""The call paths: `generate`, `chat` and `stream`, their hooks, roles, per-call graders, output schemas, retry and skip.
+"""The call paths: `generate`, `chat`, `stream` and `grounded` (one call, then prune, render, belt), their hooks, roles, per-call graders, output schemas, retry and skip.
 
 Submodules: `consistency` (self-consistency: n seeds, a field-wise vote), `context` (budgets, trimming, the cache plan), `roles`, `models` (what a model can do, who serves it), `providers` (providers by name,
 `build`), `graders`, `schema`, `resilience` (the retry and skip mechanics of a long run), and `tools` (one tool
@@ -20,15 +20,31 @@ from llm_ports.call._generate import (
     require_ok,
     tracer_trace,
 )
+from llm_ports.call._grounded import (
+    BELT_REASON,
+    GROUNDED_REASON_MAX,
+    GROUNDED_SCORES,
+    CallPath,
+    Grounded,
+    GroundedVerdict,
+    grounded,
+    settle,
+)
 
 __all__ = [
+    "BELT_REASON",
     "DEADLINE_GRACE_S",
     "GATES_DROPPED",
     "GATES_FAILED",
     "GATES_REASKED",
+    "GROUNDED_REASON_MAX",
+    "GROUNDED_SCORES",
     "OUTPUT_TRACE_MAX",
     "AdmitHook",
+    "CallPath",
     "GateProblem",
+    "Grounded",
+    "GroundedVerdict",
     "Hooks",
     "TraceHook",
     "TurnOptions",
@@ -38,6 +54,7 @@ __all__ = [
     "context",
     "generate",
     "graders",
+    "grounded",
     "json_output",
     "models",
     "providers",
@@ -46,6 +63,7 @@ __all__ = [
     "resilience",
     "roles",
     "schema",
+    "settle",
     "stream",
     "tools",
     "tracer_trace",
