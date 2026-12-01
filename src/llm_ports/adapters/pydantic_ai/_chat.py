@@ -368,9 +368,9 @@ class PydanticAIChat(AdapterCore[ChatRequest], Chat):
             args_validator=_required_check(tool),
         )
 
-    def _settings(self, req: ChatRequest) -> tuple[dict[str, Any], tuple[CallWarning, ...]]:
+    def _settings(self, req: ChatRequest, model: Model) -> tuple[dict[str, Any], tuple[CallWarning, ...]]:
         settings = call_settings(
-            req.settings, req.clocks, streamed=req.streamed, cache=req.cache_system or req.cache_tools
+            req.settings, req.clocks, streamed=req.streamed, cache=req.cache_system or req.cache_tools, model=model
         )
         warns: tuple[CallWarning, ...] = ()
         if req.tools:
@@ -394,7 +394,7 @@ class PydanticAIChat(AdapterCore[ChatRequest], Chat):
         retry_message: RetryMessage | None,
         run: _Run,
     ) -> Generated[Any]:
-        settings, warns = self._settings(req)
+        settings, warns = self._settings(req, model)
         agent, kept = build_agent(
             model,
             output,

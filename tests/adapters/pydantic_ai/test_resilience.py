@@ -343,3 +343,20 @@ async def test_9_the_embedder_s_retry_policy_is_the_same_wire_policy() -> None:
     old = RetryPolicy(attempts=3, wait_initial_s=30.0, wait_max_s=300.0).wire()
     assert old.rules["rate_limited"].wait_s(1, spread=0.0) == 30.0 and old.rules["server"].wait_s(2, spread=0.0) == 60.0
     assert "quota" not in old.rules and old.rules["server"].retry_after_max_s == 300.0
+
+
+async def test_the_connect_bound_survives_the_per_call_timeout() -> None:
+    """A host that accepts no connection fails in `CONNECT_TIMEOUT_S`, not in the whole attempt."""
+    seen: list[Any] = []
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request.extensions.get("timeout"))
+        status, body, headers = _ok()
+        return httpx.Response(status, json=body, headers=headers)
+
+    gen = PydanticAIGenerator(
+        model_for=pag.openai_compatible("http://gateway.test/v1", "k", transport=httpx.MockTransport(handle)),
+        policy=WirePolicy.none(),
+    )
+    res = await gen.generate(replace(REQ, deadline=Deadline(total_s=30.0)), _Note)
+    assert res.outcome == "ok" and seen == [{"connect": 5.0, "read": 30.0, "write": 30.0, "pool": 30.0}]
