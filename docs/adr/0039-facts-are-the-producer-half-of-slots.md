@@ -51,3 +51,6 @@ dependency, and how a value reads is the consumer's product decision.
 - Good: an invalid id fails where it is minted, not as a slot the model cannot write.
 - Bad: a consumer with a calendar-based freshness rule (a session, not a clock) records its
   own marker through `FactBook.stale`; the library holds no calendar.
+- Not yet: the other two projections the assessment names (`docs/design/ASSESSMENT-2026-11.md`
+  section 2.6). `derive.recheck` cannot read an id that holds a colon, and `evals.claims.Fact` is
+  still its own `(id, text)` table. Converging them is a separate change.
