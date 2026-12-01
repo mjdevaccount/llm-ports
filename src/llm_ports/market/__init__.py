@@ -9,6 +9,8 @@ that scheduler share; the scheduler, its backlog and its store are the consumer'
 - `KillSwitch`: the operator's paused `feature.action` set, from a setting the consumer reads.
 - `GateCache`, `LastKnown`: cached control reads; `GateCache.admit` is a `call.Hooks.admit`,
   and refuses as `gate_unread` until the consumer's boot has read the gates once.
+- `SpendBook`, `judge_spend`: a per-category USD cap judged against the usage ledger
+  (`ports.UsageLedger`) to a named `SpendVerdict`; unknown spend refuses, never reads as zero.
 - `ActionMirror`, `sync_all`: the consumer's store copy of the registry, which an operator tunes.
 - `PrunableMirror`, `prune_mirror`: retire the mirror rows of actions the code no longer declares.
 - Packs: a distribution exposes its actions under the `ENTRY_POINT_GROUP` entry-point group, and
@@ -16,7 +18,8 @@ that scheduler share; the scheduler, its backlog and its store are the consumer'
 
 Events (through each component's `on_event` hook, else the stdlib logger `llm_ports.market`):
 `market_action_refused`, `market_actions_disabled`, `market_kill_unknown`, `market_read_failed`,
-`market_sync_failed`, `market_gate_unread`, `market_action_pruned`, `market_prune_held`,
+`market_sync_failed`, `market_gate_unread`, `market_spend_unreadable`, `market_spend_dark`,
+`market_spend_unknown_refused`, `market_action_pruned`, `market_prune_held`,
 `market_prune_failed`; the pack loader adds `market_pack_loaded`, `market_pack_failed` and
 `market_pack_blocked`.
 
@@ -31,6 +34,16 @@ from llm_ports.market._mirror import CODE_OWNED, OPERATOR_TUNED, ActionMirror, S
 from llm_ports.market._prune import MirrorRow, PrunableMirror, PruneReport, prune_mirror
 from llm_ports.market._registry import ActionRegistry, DuplicateAction, Key
 from llm_ports.market._spec import SILENCE_CLOCKS, ActionSpec, Handler, StaleFn, parse_interval, refusal
+from llm_ports.market._spend import (
+    NO_CALLS,
+    TRAFFIC_EVIDENCE,
+    UNKNOWN,
+    Spend,
+    SpendBook,
+    SpendOutcome,
+    SpendVerdict,
+    judge_spend,
+)
 from llm_ports.market._switch import KillSwitch, parse_names
 
 #: The entry-point group a distribution lists its action packs under.
@@ -42,8 +55,11 @@ __all__ = [
     "CODE_OWNED",
     "ENTRY_POINT_GROUP",
     "GATE_UNREAD",
+    "NO_CALLS",
     "OPERATOR_TUNED",
     "SILENCE_CLOCKS",
+    "TRAFFIC_EVIDENCE",
+    "UNKNOWN",
     "ActionMirror",
     "ActionRegistry",
     "ActionSpec",
@@ -57,8 +73,13 @@ __all__ = [
     "MirrorRow",
     "PrunableMirror",
     "PruneReport",
+    "Spend",
+    "SpendBook",
+    "SpendOutcome",
+    "SpendVerdict",
     "StaleFn",
     "SyncReport",
+    "judge_spend",
     "parse_interval",
     "parse_names",
     "prune_mirror",
