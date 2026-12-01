@@ -9,6 +9,15 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **`call.consistency`: self-consistency over n seeds.** `merge` votes field by field over parsed
+  samples (pydantic models or mappings): a scalar field keeps a value only when `min_agree` samples
+  hold it (every sample by default), else it takes its abstain value and is named in `disagreed`; a
+  list field in `sets` keeps the members enough samples hold and is named in `narrowed`; every
+  other field is the first sample's. `sample` runs one generation per seed in order and stops at
+  the first sample that is not `ok` (a vote needs every sample). `self_consistent` is the two
+  together and returns a `Consensus` with the outcome, the vote and every sample taken. The count
+  of `disagreed` fields is a per-field confidence signal that needs no labels. Assessment section
+  5, item 4.
 - `docs/design/ASSESSMENT-2026-11.md`: a functional assessment of the library at 1.37.0. Ranked
   defects and gaps with their evidence, what retrieval offers for citations and what it does not,
   the proposed single grounded-generation path, and the plan. No code changed.

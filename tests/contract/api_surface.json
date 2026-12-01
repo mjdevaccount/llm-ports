@@ -367,6 +367,7 @@
   "TurnOptions",
   "chat",
   "chat_request_for",
+  "consistency",
   "context",
   "generate",
   "graders",
@@ -381,6 +382,14 @@
   "stream",
   "tools",
   "tracer_trace"
+ ],
+ "llm_ports.call.consistency": [
+  "Consensus",
+  "Merged",
+  "Sampler",
+  "merge",
+  "sample",
+  "self_consistent"
  ],
  "llm_ports.call.context": [
   "Budget",
