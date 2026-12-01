@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.50.0] - 2026-12-01
+
 ### Added
 
 - `evals.calibration` gold replay:
