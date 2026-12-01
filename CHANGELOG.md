@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `grounding.claims`: comparative claims over a fact table and its baseline. `Claim(subject,
+  relation, object)`; `check(claim, facts, prev, near_frac=)` judges one (`above`, `below`, `near`
+  now; `crossed_above`, `crossed_below`, `rose`, `fell`, `flipped` since the baseline) and returns
+  None or why it is false; `candidates(facts, prev, compare=)` lists the comparisons worth offering
+  and `true_claims` keeps those `check` passes, so an output grammar built from them cannot state
+  a false comparison. A stale fact is never evidence, and a string is never a number.
+  `TRANSITIONS` names the relations that hold only when something changed; `touching` filters
+  claims by the ids they name. ADR-0041.
+
 ## [1.48.0] - 2026-12-01
 
 ### Added

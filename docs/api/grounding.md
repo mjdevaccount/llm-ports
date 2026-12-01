@@ -25,3 +25,9 @@
 ::: llm_ports.grounding.facts
     options:
       show_root_heading: false
+
+## `llm_ports.grounding.claims`
+
+::: llm_ports.grounding.claims
+    options:
+      show_root_heading: false

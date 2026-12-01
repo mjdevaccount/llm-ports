@@ -767,12 +767,27 @@
   "RETRY_PREFIX",
   "allowed_numbers",
   "belt",
+  "claims",
   "describe",
   "facts",
   "loose",
   "numbers",
   "retry_message",
   "slots"
+ ],
+ "llm_ports.grounding.claims": [
+  "CHANGE_RELATIONS",
+  "CROSS_RELATIONS",
+  "Claim",
+  "NEAR_FRAC",
+  "NONE",
+  "NOW_RELATIONS",
+  "RELATIONS",
+  "TRANSITIONS",
+  "candidates",
+  "check",
+  "touching",
+  "true_claims"
  ],
  "llm_ports.grounding.derive": [
   "COMMENT",
