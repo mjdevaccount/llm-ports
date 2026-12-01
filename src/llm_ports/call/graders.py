@@ -323,7 +323,7 @@ def _sentences(text: str) -> list[str]:
 
 
 def echo(prompt: str, value: Any, _role: Role) -> CallScore:
-    """Score the share of the reply's sentences copied verbatim from the prompt.
+    """Score the share of the reply's sentences copied verbatim from the input (system text and prompt).
 
     The compare ignores case and whitespace, and a sentence shorter than `ECHO_MIN_CHARS` is not
     counted; a reply with no counted sentence passes at 0. Fails at or above `ECHO_MAX_SHARE`.
@@ -453,13 +453,24 @@ def score_all(
     return tuple(score_one(n, prompt, value, role, table) for n in role.graders)
 
 
+def _graded_input(system: str, prompt: str) -> str:
+    """The whole text input a grader reads: the system text, then the prompt (ADR-0038).
+
+    A figure the consumer placed in the system text is an input, as the number law states it to a
+    judge (`grounding.numbers.law_text`). A number word holds no whitespace, so the newline join
+    never glues two halves of one.
+    """
+    return f"{system}\n{prompt}" if system else prompt
+
+
 def board_graders(
     role: Role,
     table: Mapping[str, CallGrader] | None = None,
 ) -> dict[str, Callable[[dict[str, Any]], tuple[bool, str]]]:
     """Return the same graders in the `Evaluator` row shape (`ports.Grader`).
 
-    A golden row carries `prompt` and `value`. A row whose model never answered (`value is None`)
+    A golden row carries `prompt`, `system` and `value`; each grader reads the system text and
+    the prompt, as the live call's graders do (ADR-0038). A row whose model never answered (`value is None`)
     fails every grader with its `reason`, so the board names the outage rather than grading an
     absence.
     """
@@ -468,7 +479,8 @@ def board_graders(
         def grader(row: dict[str, Any]) -> tuple[bool, str]:
             if row.get("value") is None:
                 return False, f"no reply: {row.get('reason') or row.get('outcome')}"
-            s = score_one(name, str(row.get("prompt") or ""), row["value"], role, table)
+            text_in = _graded_input(str(row.get("system") or ""), str(row.get("prompt") or ""))
+            s = score_one(name, text_in, row["value"], role, table)
             return s.passed, s.reason
 
         return grader

@@ -43,7 +43,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from llm_ports.observability import EventHook, log_events
+from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import Prompt, Seed
 
 DEFAULT_CACHE_TTL_S = 300
@@ -121,7 +121,7 @@ class LangfusePromptSource:
         self._seed_for = seed_for
         self._ttl = cache_ttl_s
         self._clock = clock
-        self._on_event = on_event or log_events(__name__)
+        self._on_event = guarded_events(on_event, __name__)
         self._down_until: dict[str, float] = {}
 
     def _down(self, name: str) -> bool:

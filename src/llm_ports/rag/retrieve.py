@@ -30,7 +30,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import Protocol
 
-from llm_ports.observability import EventHook, log_events
+from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import Chunk, Embedder, Outcome, Reranker
 from llm_ports.rag.fuse import DEGENERATE_SPREAD, RRF_K, Reranking, RerankWatch, fuse, rerank
 
@@ -136,7 +136,7 @@ class HybridRetriever:
         self._rrf_k = rrf_k
         self._text = text
         self._min_spread = min_spread
-        self._emit = on_event or log_events("llm_ports.rag")
+        self._emit = guarded_events(on_event, "llm_ports.rag")
         self.watch: RerankWatch = watch or RerankWatch(on_event)
         self.embed_counts: Counter[str] = Counter()
 

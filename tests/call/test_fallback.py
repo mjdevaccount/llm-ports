@@ -106,6 +106,24 @@ async def test_5_each_tier_gets_its_own_model_policy_and_generator() -> None:
     assert local.requests[0].concurrency_group == "gpu" and cloud.requests[0].concurrency_group == "cloud"
 
 
+async def test_a_generator_for_that_raises_on_the_fallback_tier_is_a_result_not_an_exception() -> None:
+    """ADR-0036: the lookup is consumer code; after a paid first tier its raise must not escape."""
+    local = Tiers({LOCAL: failure("overloaded")})
+    seen, hooks = _events()
+
+    def lookup(tier: str) -> Generator:
+        if tier == "cloud":
+            raise LookupError("no provider builds a generator for 'cloud'")
+        return local
+
+    res = await generate(
+        _role(), prompt="p", generator=local, hooks=Hooks(generator_for=lookup, on_event=hooks.on_event)
+    )
+    assert res.failure is not None and res.failure.kind == "internal" and "generator_for raised" in (res.reason or "")
+    assert [r.model for r in local.requests] == [LOCAL], "nothing is sent for the tier with no generator"
+    assert [f["hook"] for name, f in seen if name == "llm_hook_failed"] == ["generator_for"]
+
+
 async def test_5_a_role_policy_beats_the_tier_s() -> None:
     gen = Tiers({LOCAL: "ok"})
     await generate(_role(policy=WirePolicy.none()), prompt="p", generator=gen)

@@ -39,6 +39,13 @@ NUMBER_WORDS = re.compile(
     re.IGNORECASE,
 )
 
+#: The number words an input shows: bounded by letters, not by `\b`, so a word glued to a digit
+#: ("0million") is shown and one inside another word ("content", "Biten") is not.
+_SHOWN_WORDS = re.compile(
+    r"(?<![^\W\d_])(?:" + NUMBER_WORDS.pattern.removeprefix(r"\b(?:").removesuffix(r")\b") + r")(?![^\W\d_])",
+    re.IGNORECASE,
+)
+
 #: A digit run as a model may read it: `25bp`, `14:00`, `3.1%` and `5,000` are each one match, so
 #: masking a clock or a percentage leaves no half a number behind.
 DIGITS = re.compile(r"\d(?:[\d%:]|[.,]\d)*")
@@ -353,7 +360,7 @@ def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = 
             refused.append((end, end + scale.end()))
         else:
             out.append(canon(run) + scale.group())
-    shown = {w.group().lower() for w in NUMBER_WORDS.finditer(ok)}
+    shown = {w.group().lower() for w in _SHOWN_WORDS.finditer(ok)}
     tail = []
     for w in NUMBER_WORDS.finditer(body):
         word = w.group().lower()

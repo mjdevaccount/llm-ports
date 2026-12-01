@@ -52,7 +52,7 @@ from typing import Any
 from llm_ports._extras import extra
 from llm_ports.adapters._classify import ERROR_MESSAGE_MAX, WireFacts, classify_core
 from llm_ports.adapters._retry import Judged, WireRetry
-from llm_ports.observability import EventHook, log_events
+from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import Answered, Failure, Reranked, WirePolicy, failure
 from llm_ports.ports.outcomes import REASON_MAX
 
@@ -135,7 +135,7 @@ class HttpReranker:
         self._timeout_s = timeout_s
         self._transport = transport
         self._policy = policy if policy is not None else WirePolicy.none()
-        self._emit: EventHook = on_event or log_events("llm_ports.adapters.http")
+        self._emit: EventHook = guarded_events(on_event, "llm_ports.adapters.http")
 
     def _failed(self, got: Failure, answered: Answered) -> Reranked:
         return Reranked(

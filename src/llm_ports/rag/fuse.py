@@ -28,7 +28,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from llm_ports.observability import EventHook, log_events
+from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import Chunk, Reranked, Reranker
 
 #: The standard reciprocal-rank constant: rank r in a leg contributes 1 / (RRF_K + r).
@@ -186,7 +186,7 @@ class RerankWatch:
     """
 
     def __init__(self, on_event: EventHook | None = None) -> None:
-        self._emit = on_event or log_events("llm_ports.rag")
+        self._emit = guarded_events(on_event, "llm_ports.rag")
         self.counts: Counter[str] = Counter({key: 0 for key in WATCH_KEYS})
         self._down = False
 

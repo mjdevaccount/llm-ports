@@ -256,3 +256,14 @@ async def test_a_conversation_is_graded_and_never_gated() -> None:
     gen = StubGenerator([Reply.ok("wait for a 15-minute retest"), Reply.ok("wait for a 15-minute retest")])
     refused = await call.generate(role, prompt="headroom 14.878", generator=gen)
     assert refused.outcome == "invalid" and refused.stamp[call.GATES_FAILED] == ("numbers_from_inputs",)
+
+
+async def test_a_figure_in_the_system_text_licenses_a_chat_reply() -> None:
+    """ADR-0038: the conversation path grades against the system text and the prompt."""
+    role = R("c.graded", tier="chat", graders=("numbers_from_inputs",))
+    msgs = [_user("say it")]
+    res = await call.chat(role, messages=msgs, system="Cap: 742.", chat=StubChat([Turn.reply("the cap is 742")]))
+    scores = {s.name: s for s in res.stamp["scores"]}
+    assert scores["numbers_from_inputs"].passed, scores["numbers_from_inputs"].reason
+    alone = await call.chat(role, messages=msgs, chat=StubChat([Turn.reply("the cap is 742")]))
+    assert not {s.name: s for s in alone.stamp["scores"]}["numbers_from_inputs"].passed

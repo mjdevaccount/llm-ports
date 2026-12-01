@@ -45,7 +45,8 @@ def test_a_percent_sign_in_the_inputs_licenses_the_word_and_a_newline_join_never
     assert numbers.loose("up three percent", {"3"}, "up 3%") == ["three"]
     assert numbers.loose("up three percent", {"3"}, "up 3 points") == ["three", "percent"]
     assert numbers.loose("ten", set(), "Bit\nen route") == ["ten"]
-    assert numbers.loose("ten", set(), "Biten route") == []  # glued, the join would lie
+    assert numbers.loose("ten", set(), "Biten route") == ["ten"]  # inside another word (ADR-0038)
+    assert numbers.loose("1 million", {"1"}, "from 0million") == []  # glued to a digit, still shown
 
 
 def test_uncited_is_loose_in_the_cited_spans_shape() -> None:
@@ -269,3 +270,11 @@ class TestSpelledNumbersAreLicensedAsWholeWords:
 
     def test_percent_from_a_percent_sign_still_holds(self) -> None:
         assert numbers.loose("five percent", set(), "five of them, 5%") == []
+
+
+def test_the_input_side_is_bounded_by_letters_of_any_script() -> None:
+    """ADR-0038: a number word inside a word of any script licenses nothing; a plural licenses nothing."""
+    assert numbers.loose("ten", set(), "\u00e9ten") == ["ten"]
+    assert numbers.loose("ten", set(), "_ten_") == []
+    assert numbers.loose("two hundred", set(), "hundreds") == ["two", "hundred"]
+    assert "\\b" not in numbers._SHOWN_WORDS.pattern, "the input side must not inherit the reply side's bounds"

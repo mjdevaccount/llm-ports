@@ -1,6 +1,6 @@
 ---
 status: accepted
-date: 2026-12-01
+date: 2026-11-30
 ---
 
 # The number grader reads the whole input, in whole words
@@ -39,10 +39,14 @@ Option 2.
 
 - `generate` and the conversation path grade, and gate, against `system + "\n" + prompt` (the
   prompt alone when there is no system text). Every grader reads the same text, so `echo` now
-  also counts a sentence copied from the system text.
+  also counts a sentence copied from the system text. The golden board grades the same text
+  (`rows_of` carries the row's `system`), so an eval and the live call agree.
 - `loose` licenses a spelled number when an input shows the same whole number word, or a whole
   number word that ends in it (a tail fragment such as "illion" is licensed by "million", as
-  before). A `%` in an input still licenses "percent".
+  before). A `%` in an input still licenses "percent". "Whole" is bounded by letters, not by
+  word characters: a word glued to a digit ("0million") is shown, one inside another word
+  ("content", "Biten", or "éten": a letter of any script) is not. A plural ("hundreds",
+  "millions") is a different word and licenses nothing.
 
 ### Consequences
 
