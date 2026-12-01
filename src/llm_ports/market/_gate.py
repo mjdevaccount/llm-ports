@@ -37,9 +37,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from llm_ports.call.roles import Role
-from llm_ports.observability import EventHook, log_events
-
-_log_event = log_events("llm_ports.market")
+from llm_ports.observability import EventHook, guarded_events
 
 #: The reason prefix of a switched-off category (machine-readable: a managed skip, not an error).
 CATEGORY_DISABLED = "category_disabled"
@@ -78,7 +76,7 @@ class LastKnown[T]:
         self._read = read
         self._value = initial
         self._clock = clock
-        self._emit = on_event or _log_event
+        self._emit = guarded_events(on_event, "llm_ports.market")
         self._fresh_until: float | None = None
         self._known = False
 
@@ -170,7 +168,7 @@ class GateCache:
         on_event: EventHook | None = None,
         fail_open: bool = False,
     ) -> None:
-        self._emit = on_event or _log_event
+        self._emit = guarded_events(on_event, "llm_ports.market")
         self._fail_open = fail_open
         self._cached: LastKnown[Mapping[str, Gate]] = LastKnown(
             read, _EMPTY, name="gates", ttl_s=ttl_s, clock=clock, on_event=on_event

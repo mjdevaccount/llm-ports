@@ -22,9 +22,7 @@ from typing import Protocol
 
 from llm_ports.market._registry import ActionRegistry
 from llm_ports.market._spec import ActionSpec
-from llm_ports.observability import EventHook, log_events
-
-_log_event = log_events("llm_ports.market")
+from llm_ports.observability import EventHook, guarded_events
 
 #: Fields the code owns: a sync overwrites them on every pass.
 CODE_OWNED: tuple[str, ...] = ("handler_path", "model", "est_cost_s", "cadence", "cache_table", "age_col")
@@ -68,7 +66,7 @@ async def sync_all(registry: ActionRegistry, mirror: ActionMirror, *, on_event: 
     Returns:
         The names synced and the failures, in declaration order.
     """
-    emit = on_event or _log_event
+    emit = guarded_events(on_event, "llm_ports.market")
     synced: list[str] = []
     failed: list[tuple[str, str]] = []
     for spec in registry.registered():

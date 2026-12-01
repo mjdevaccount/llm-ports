@@ -266,3 +266,17 @@ async def test_an_output_re_ask_is_counted_and_kept_in_the_messages() -> None:
 
     res = await PydanticAIChat(FunctionModel(fn), policy=NONE).chat(_req(streamed=False, output_retries=1), Out)
     assert res.outcome == "ok" and res.value == Out(n=3) and res.retries == 1
+
+
+async def test_a_raising_hook_at_the_deadline_still_finishes_the_stream() -> None:
+    """ADR-0036: the deadline's event reaches a hook that raises; `Finished` still arrives."""
+
+    async def hang() -> None:
+        await asyncio.sleep(5)
+
+    def boom(*_a: Any) -> None:
+        raise RuntimeError("consumer bug")
+
+    chat = PydanticAIChat(_turns(["partial", hang]), policy=NONE, on_event=boom)
+    _evs, res = await asyncio.wait_for(_events(chat, _req(timeout_s=0.2)), timeout=3.0)
+    assert res.failure is not None and res.failure.kind == "timeout"
