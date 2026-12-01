@@ -9,6 +9,10 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- `evals.judge.resolve_rules`, `judge_lines`, `render_rule`, `code_checked`, `RulesInvalid`: a consumer's judge
+  rules as data, resolved over an `extends:` chain with drops; a duplicate id, a cycle and a drop
+  of nothing are refused naming the document; code-checked rules and fixtures never reach the
+  rubric (ADR-0047).
 - `call.context.SessionHistory`, `sanitize_history`, `replay_block`, `HistoryBounds`: conversation history a
   stateless endpoint needs resent, as a bounded per-session ring (sessions LRU-bounded) and as
   client replay bounded per message, per turn count and in total, roles whitelisted (ADR-0046).
