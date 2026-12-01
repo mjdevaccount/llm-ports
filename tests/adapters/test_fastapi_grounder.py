@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -113,3 +115,38 @@ def test_a_bad_body_is_422() -> None:
 def test_no_grounder_and_no_loader_is_refused_at_build() -> None:
     with pytest.raises(ValueError, match="grounder or a loader"):
         grounder_app()
+
+
+class Overlap:
+    """Counts how many `verdict` calls are inside at once and keeps the most it saw."""
+
+    checker = "overlap"
+
+    def __init__(self) -> None:
+        self._guard = threading.Lock()
+        self.inside = 0
+        self.most = 0
+        self.calls = 0
+
+    def verdict(self, claim: Claim, spans: Sequence[Chunk]) -> GroundingVerdict:
+        with self._guard:
+            self.inside += 1
+            self.calls += 1
+            self.most = max(self.most, self.inside)
+        time.sleep(0.05)  # long enough that unserialized calls overlap
+        with self._guard:
+            self.inside -= 1
+        return GroundingVerdict(supported=True, checker=self.checker)
+
+
+def test_the_server_runs_one_inference_at_a_time() -> None:
+    """Six concurrent requests reach the grounder one at a time: the model is not re-entrant."""
+    g = Overlap()
+    with TestClient(grounder_app(g, model="m-1")) as tc:
+        client = HttpGrounder("http://testserver", client=tc)
+        spans = [Chunk(id="a", text="x")]
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            got = list(pool.map(lambda _: client.verdict(Claim("x", ("a",)), spans), range(6)))
+    assert [v.supported for v in got] == [True] * 6
+    assert g.calls == 6
+    assert g.most == 1

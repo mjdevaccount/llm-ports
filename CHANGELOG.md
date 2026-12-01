@@ -21,6 +21,8 @@ All notable changes to this project are documented here. The format is based on
 - `grounding.slots.capped_pattern(chars, n)`: a character class with its cap inside the pattern.
 - `ports.GrounderUnavailable`, the one exception the `Grounder` port names. `adapters.http`
   exports the same class.
+- A test that `adapters.fastapi.grounder_app` runs one inference at a time: six concurrent
+  `/verdict` requests reach the grounder with at most one inside `verdict`.
 
 ## [1.43.0] - 2026-11-30
 
