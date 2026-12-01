@@ -32,6 +32,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from llm_ports.grounding.facts import Fact as GroundingFact
 from llm_ports.learn.examples import Agreement
 
 ClaimLabel = Literal["supported", "derived", "not_in_input", "contradicted"]
@@ -149,6 +150,22 @@ def fact_table(facts: Iterable[Fact]) -> str:
     A judge that must name the fact ids it checked can only do so against ids it was shown.
     """
     return "\n".join(f"{f.id} {f.text}" for f in facts)
+
+
+def judge_facts(facts: Iterable[GroundingFact]) -> tuple[Fact, ...]:
+    """Return a fact book's facts as the judge's table: `<id> = <rendered>` under the same id.
+
+    The judge reads what the reply could cite, the rendered text, in the `{key: value}` form a
+    case row's facts take (`<id> = <value>`). A `stale:<source>` marker stays, so the judge sees
+    a dark source as dark.
+
+    Args:
+        facts: The facts, e.g. `FactBook.facts.values()`.
+
+    Returns:
+        One `Fact` per input fact, in order.
+    """
+    return tuple(Fact(f.id, f"{f.id} = {f.rendered}") for f in facts)
 
 
 def _facts(raw: Any) -> tuple[Fact, ...]:
@@ -340,6 +357,7 @@ __all__ = [
     "check",
     "fact_table",
     "flips",
+    "judge_facts",
     "read_cases",
     "split",
 ]

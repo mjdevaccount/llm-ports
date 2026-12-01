@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `grounding.FactBook.names()`: the numeric facts by id, the names `derive.recheck(facts=...)`
+  evaluates an op over (an id with `:` is not a name an op chain can write).
+  `evals.claims.judge_facts(facts)`: a fact book's facts as the judge's `Fact` table,
+  `<id> = <rendered>` under the same id. One `grounding.Fact`, three views; no new fields.
+
 ## [1.46.0] - 2026-12-01
 
 ### Added
