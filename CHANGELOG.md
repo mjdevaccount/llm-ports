@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **`grounding.facts`: `Fact` and `FactBook`**, the producer half of `slots` (ADR-0039). A `Fact`
+  is one citable value (id, family, source, kind, value, rendered text, time, url) whose id is
+  checked against the slot grammar at construction. `FactBook` records facts for one `asof`:
+  `fresh_at(source, ts, max_age_s)` writes a `stale:<source>` marker for a missing or old input,
+  `num` keeps finite numbers rendered by the caller's formatter, `cat` and `text` skip empty
+  values, and `rendered()` is the map `slots.fill` reads. Also exported as `grounding.Fact` and
+  `grounding.FactBook`.
+
 ### Fixed
 
 - The number grader reads the whole text input: `generate` and the conversation path grade and
