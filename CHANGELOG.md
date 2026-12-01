@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `call.grounded`: one generation followed by prune, render and belt, ending in a named verdict
+  (`spoke`, `dropped`, `gated`, `error`) on a `Grounded` result with `retries`,
+  `dropped_claims`, `belt_hits`, `reason`, `latency_ms` and `scores()`. Problems that survive the
+  re-ask are pruned, never shipped; a belt hit stops the text. `call.settle` is the pure half, and
+  a `call_path` seam lets a consumer's own facade over `generate` make the call.
+
 ## [1.45.0] - 2026-12-01
 
 ### Added
