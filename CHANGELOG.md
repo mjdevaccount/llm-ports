@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.51.0] - 2026-12-01
+
 ### Added
 
 - `ports.UsageLedger` with `NameUsage`, `DaySpend` and `LastCall`: what recorded calls cost, read
