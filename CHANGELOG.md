@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.52.0] - 2026-12-01
+
 ### Added
 
 - `market.SpendBook`, `judge_spend`, `SpendVerdict`, `Spend`: a per-category USD cap judged against
