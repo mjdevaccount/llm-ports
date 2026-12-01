@@ -259,6 +259,29 @@ def _admit(h: Hooks, role: Role) -> str | None:
         return f"admit hook raised: {type(exc).__name__}: {exc}"
 
 
+def _generator_for(h: Hooks, role: Role, default: Generator) -> Generator | Generated[Any]:
+    """The tier's `Generator`, or an `internal` failure when `generator_for` raised (ADR-0036).
+
+    Nothing is sent for that tier; the route settles the failure like any other tier's.
+    """
+    if h.generator_for is None:
+        return default
+    try:
+        return h.generator_for(role.tier)
+    except Exception as exc:
+        hook_failed(h.on_event or _log_event, "generator_for", exc)
+        reason = f"generator_for raised for tier {role.tier!r}: {type(exc).__name__}: {exc}"
+        got = ports.failure("internal", reason=reason[:REASON_MAX])
+        return Generated(
+            value=None,
+            outcome=got.outcome,
+            model=role.resolved_model,
+            reason=got.reason,
+            answered=ports.Answered(requested=role.resolved_model),
+            failure=got,
+        )
+
+
 async def _offer_scores(h: Hooks, role: Role, scores: tuple[CallScore, ...]) -> None:
     """Await `on_scores`; a hook that raises is reported, never raised (ADR-0036)."""
     if h.on_scores is None:
@@ -531,11 +554,14 @@ async def generate[T](
                 req = replace(req, deadline=clocks)
                 req, pre, res = await prepared(tier_role, req, counter, h.on_event or _log_event)
                 if res is None:
-                    gen = h.generator_for(tier_role.tier) if h.generator_for is not None else generator
-                    res = await _one(
-                        tier_role, req, prompt, output, gen, h, validate, retry_message, metadata, web, dropped
-                    )
-                    res = finished(res, pre, h.on_event or _log_event, tier_role.name)
+                    gen = _generator_for(h, tier_role, generator)
+                    if isinstance(gen, Generated):  # the consumer's lookup raised: this tier is a request fault
+                        res = gen
+                    else:
+                        res = await _one(
+                            tier_role, req, prompt, output, gen, h, validate, retry_message, metadata, web, dropped
+                        )
+                        res = finished(res, pre, h.on_event or _log_event, tier_role.name)
                 if not route.settle(tier_role, res):
                     break
                 if res.stamp.get("scores"):

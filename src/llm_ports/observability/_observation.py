@@ -25,25 +25,29 @@ Invariants:
     - A provider that reported neither count gets no usage block and `tokens_unmeasured: true` in
       the metadata. A reported zero stays a zero.
     - An observation is ended exactly once, whatever ends the block.
-    - A tracer that raises on open gets a `NoopGeneration`: the block runs, nothing is recorded.
+    - A tracer that raises on open gets a `NoopGeneration`: the block runs, nothing is recorded,
+      and `llm_hook_failed` goes to the stdlib logger `llm_ports.observability`.
 
 Rationale: ADR-0007, ADR-0025, ADR-0036.
 """
 
 from __future__ import annotations
 
-import contextlib
 import time
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any, Protocol
 
+from llm_ports.observability._events import hook_failed, log_events
 from llm_ports.observability._noop import NoopGeneration
 from llm_ports.observability._payload import STATUS_MAX, UNMEASURED_KEY, deliver, end_payload
 from llm_ports.ports import Answered, Cost, Failure, Finish, Generation, Tracer, Usage
 
 if TYPE_CHECKING:
     from llm_ports.ports import Generated
+
+#: Where a sink that raised is reported (`llm_hook_failed`): the sink is the one thing that cannot.
+_report = log_events("llm_ports.observability")
 
 
 def opt_int(v: Any) -> int | None:
@@ -129,14 +133,17 @@ class PortObservation:
     ) -> None:
         """Attach a numeric score to the underlying generation. Never raises.
 
-        A value `float` cannot read, or a generation whose `score` raises, drops the score: the
-        sink's fault never reaches the call (ADR-0036).
+        A value `float` cannot read, or a generation whose `score` raises, drops the score and is
+        reported as `llm_hook_failed` on the stdlib logger `llm_ports.observability`: the sink's
+        fault never reaches the call (ADR-0036).
         """
-        with contextlib.suppress(Exception):
+        try:
             if metadata is None:
                 self._gen.score(name, float(value), comment)
             else:
                 self._gen.score(name, float(value), comment, metadata)
+        except Exception as exc:
+            hook_failed(_report, "score", exc)
 
     @property
     def metadata(self) -> Mapping[str, Any] | None:
@@ -264,7 +271,8 @@ async def observe(
             session_id=session_id,
             prompt_name=prompt_name,
         )
-    except Exception:  # a Tracer never raises; a broken one gets the null sink, the block still runs
+    except Exception as exc:  # a Tracer never raises; a broken one gets the null sink, the block still runs
+        hook_failed(_report, "start_generation", exc)
         gen = NoopGeneration()
     obs = PortObservation(gen)
     try:

@@ -61,20 +61,29 @@ def test_hook_failed_names_the_hook_and_the_error() -> None:
     assert fields["error"].startswith("RuntimeError: x") and len(fields["error"]) == 200
 
 
-async def test_observe_runs_the_block_when_the_tracer_cannot_open() -> None:
+@pytest.fixture
+def sink_log(caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> pytest.LogCaptureFixture:
+    """caplog on `llm_ports.observability`, where a sink that raised is reported."""
+    monkeypatch.setattr(logging.getLogger("llm_ports.observability"), "disabled", False)
+    caplog.set_level(logging.WARNING, logger="llm_ports.observability")
+    return caplog
+
+
+async def test_observe_runs_the_block_when_the_tracer_cannot_open(sink_log: pytest.LogCaptureFixture) -> None:
     ran = False
     async with observe(_OpenFails(), name="n", model="m", provider="p", input="i") as obs:  # type: ignore[arg-type]
         ran = True
         obs.update(output="o")
         obs.score(name="s", value=1.0)
-    assert ran
+    assert ran and HOOK_FAILED in sink_log.text and "start_generation" in sink_log.text and "sink down" in sink_log.text
 
 
-async def test_score_survives_a_non_numeric_value() -> None:
+async def test_score_survives_a_non_numeric_value_and_says_so(sink_log: pytest.LogCaptureFixture) -> None:
     tracer = RecordingTracer()
     async with observe(tracer, name="n", model="m", provider="p", input="i") as obs:
         obs.score(name="s", value="not a number")  # type: ignore[arg-type]
     assert tracer.generations[0].ended is not None
+    assert HOOK_FAILED in sink_log.text and "'hook': 'score'" in sink_log.text
 
 
 def test_a_raising_tee_hook_never_stops_a_later_sink() -> None:

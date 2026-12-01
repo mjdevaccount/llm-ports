@@ -48,7 +48,10 @@ Option 3.
 - `admit` is policy: a raise refuses the call as `gated` with the reason `admit hook raised: ...`,
   and nothing is sent.
 - `observe` gives a tracer that raises on open a `NoopGeneration`; `PortObservation.score` drops
-  a score its generation refuses or a value `float` cannot read.
+  a score its generation refuses or a value `float` cannot read. Both report `llm_hook_failed` on
+  the stdlib logger `llm_ports.observability`: the sink that failed cannot report itself.
+- `Hooks.generator_for` raising ends that tier as an `internal` failure with nothing sent; the
+  route settles it like any tier's failure.
 - `OtelGeneration.end` ends the span in a `finally`, whatever failed before it.
 
 ### Consequences
@@ -57,5 +60,7 @@ Option 3.
 - Good: every swallowed failure lands as `llm_hook_failed` in a named logger.
 - Bad: a consumer that relied on a hook's exception to abort a call no longer can; `admit` is the
   supported way to refuse one.
+- Bad: a tally by outcome (a golden run's verdict) counts a raised `admit` as `gated`, like a
+  deliberate refusal. The reason (`admit hook raised: ...`) and `llm_hook_failed` tell them apart.
 - Not covered: a consumer-written `TraceHook` (the whole observation lifecycle) that raises on
   entry still propagates. It replaces the library's lifecycle, so its contract is its own.

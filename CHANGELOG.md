@@ -23,8 +23,11 @@ All notable changes to this project are documented here. The format is based on
   `Hooks.on_scores` or a generation's `score` is reported as `llm_hook_failed` and the result is
   returned; before, `generate` raised after a paid-for reply, and a chat stream whose hook raised
   at the deadline never yielded `Finished`. A raising `Hooks.admit` refuses the call as `gated`
-  (`admit hook raised: ...`). A tracer that raises on open gets a `NoopGeneration`; a raising
-  tee hook no longer stops later sinks; `OtelGeneration.end` always ends its span.
+  (`admit hook raised: ...`). A raising `Hooks.generator_for` ends that tier as an `internal`
+  failure with nothing sent, where `generate` raised after the first tier's paid call. A tracer
+  that raises on open gets a `NoopGeneration`, reported as `llm_hook_failed` on the logger
+  `llm_ports.observability`; a raising tee hook no longer stops later sinks;
+  `OtelGeneration.end` always ends its span.
 
 - **`evals.claim_judge.read_verdict` no longer passes an evidence-free verdict (ADR-0035).** On a
   `grounding` question, a `supported` or `derived` verdict with neither a quote nor a fact id is
