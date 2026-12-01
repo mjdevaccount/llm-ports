@@ -23,6 +23,9 @@ and every row with the pack's `identity`. A run that cannot start (no golden set
 missing, unreadable or empty file, an item with no `id` or whose slots do not render) is
 `could_not_run` with the reason, never a pass over zero items.
 
+`holdout(items, seed=...)` is the seeded per-stratum split a prompt tuner never trains on, so a
+candidate is graded out of sample.
+
 `source` is the template text under evaluation, so a candidate revision is graded before it is
 installed. `output(item)` is the `output=` type the producer itself compiles: a grammar that
 differs from the live one grades a different model. `generator_for()` returns a fresh `Generator`
@@ -40,6 +43,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import random
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -390,7 +394,52 @@ async def fire_pack(
     return GoldenRun("ran", "", stamp, rows, outs, board)
 
 
+#: The share of each stratum `holdout` keeps out of tuning.
+HOLDOUT_SHARE = 0.2
+
+
+def holdout(
+    items: Sequence[Mapping[str, Any]],
+    *,
+    seed: int,
+    share: float = HOLDOUT_SHARE,
+    stratum: str = "stratum",
+    default_stratum: str = "other",
+) -> list[Mapping[str, Any]]:
+    """Return the seeded per-stratum share of a golden set that a prompt tuner never trains on.
+
+    Items are grouped by `item[stratum]` (`default_stratum` when absent), each group is ordered by
+    `id`, and `max(1, round(len(group) * share))` items are drawn from it with one
+    `random.Random(seed)` walked over the groups in sorted order. Grade a candidate on this split
+    and tune on the rest, so a score on it is out of sample.
+
+    Args:
+        items: The golden items; each carries an `id`.
+        seed: The split's seed. Hold it fixed: the same seed and ids give the same split in every
+            run and process, whatever order the items arrive in.
+        share: The fraction of each stratum held out; every stratum keeps at least one item.
+        stratum: The item key that names its stratum.
+        default_stratum: The stratum of an item without that key.
+
+    Returns:
+        The held-out items, ordered by `id`.
+
+    Raises:
+        KeyError: An item has no `id`.
+    """
+    rng = random.Random(seed)  # a reproducible split, not a secret
+    by: dict[str, list[Mapping[str, Any]]] = {}
+    for it in sorted(items, key=lambda i: str(i["id"])):
+        by.setdefault(str(it.get(stratum, default_stratum)), []).append(it)
+    out: list[Mapping[str, Any]] = []
+    for name in sorted(by):
+        group = by[name]
+        out.extend(rng.sample(group, max(1, round(len(group) * share))))
+    return sorted(out, key=lambda i: str(i["id"]))
+
+
 __all__ = [
+    "HOLDOUT_SHARE",
     "PARALLEL",
     "Generate",
     "GeneratorFor",
@@ -401,6 +450,7 @@ __all__ = [
     "fire_one",
     "fire_pack",
     "grade",
+    "holdout",
     "monitors",
     "read_golden",
     "resolve_pack",

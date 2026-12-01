@@ -37,6 +37,7 @@ from llm_ports.adapters.pydantic_ai._result import (
     price,
     refused_in,
     responses,
+    takes_timeout_object,
     usage_of,
 )
 from llm_ports.adapters.pydantic_ai._schema import framework_output
@@ -60,11 +61,13 @@ from llm_ports.ports import (
 )
 
 with extra("pydantic-ai"):
+    import httpx
     from pydantic_ai import Agent, ModelRetry, NativeOutput, RunContext
     from pydantic_ai.models import Model
     from pydantic_ai.settings import ModelSettings
     from pydantic_ai.tools import Tool as AITool
 
+    from llm_ports.adapters.pydantic_ai._client import CONNECT_TIMEOUT_S
     from llm_ports.adapters.pydantic_ai._resilient import ResilientModel, judge_for
 
 #: Models already reported as `llm_cost_unknown` in this process.
@@ -310,14 +313,25 @@ def build_agent[T](
     return agent, kept
 
 
-def call_settings(settings: Mapping[str, Any], clocks: Deadline, *, streamed: bool, cache: bool) -> dict[str, Any]:
+def call_settings(
+    settings: Mapping[str, Any], clocks: Deadline, *, streamed: bool, cache: bool, model: Model
+) -> dict[str, Any]:
     """The run's model settings: the request's, the provider client's per-attempt timeout, the stream bound, the cache hint.
 
-    The deadline itself is enforced by the call; `timeout` here is the provider client's own.
+    The deadline itself is enforced by the call; `timeout` here is the provider client's own: the
+    attempt's bound for read, write and pool, and `CONNECT_TIMEOUT_S` (or the attempt's bound when
+    shorter) for connect, so a host that accepts no connection fails fast and leaves the rest of
+    the deadline to a retry or a fallback tier. Only a model that takes an `httpx.Timeout`
+    (`takes_timeout_object`) is sent one; any other is sent the attempt's bound in seconds, and its
+    connect bound is its own client's. A request's own `timeout` setting is kept as given.
     `cache` asks pydantic-ai to cache the stable prefix only (tool definitions and instructions).
     """
     out = dict(settings)
-    out.setdefault("timeout", clocks.attempt_s or clocks.total_s)
+    bound = clocks.attempt_s or clocks.total_s
+    if takes_timeout_object(model):
+        out.setdefault("timeout", httpx.Timeout(bound, connect=min(CONNECT_TIMEOUT_S, bound)))
+    else:
+        out.setdefault("timeout", bound)
     if streamed and clocks.first_event_s is not None:
         out.setdefault("first_event_timeout", clocks.first_event_s)
     if cache:

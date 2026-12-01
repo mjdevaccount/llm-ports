@@ -7,11 +7,40 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- The number grader reads the whole text input: `generate` and the conversation path grade and
+  gate against the system text and the prompt, so a figure stated in the system text is licensed,
+  as the law a judge reads already said. The golden board (`board_graders`, `rows_of`) grades
+  the same text, so the board and the live call agree. `echo` now also counts a sentence copied
+  from the system text: a role gating on `echo` whose reply must repeat a system sentence is
+  now re-asked (ADR-0038).
+- `grounding.numbers.loose` licenses a spelled number only by the same whole number word in an
+  input (or a whole number word it is the tail of), never by letters inside another word: "ten" is
+  no longer licensed by "content". A plural licenses nothing: "hundreds" no longer licenses
+  "two hundred" (ADR-0038).
+
+## [1.42.0] - 2026-11-30
+
 ### Added
 
 - `observability.guarded_events(hook, logger)`, `observability.hook_failed(emit, hook, exc)` and
   the event name `observability.HOOK_FAILED` (`llm_hook_failed`): the one guard for consumer
   callbacks (ADR-0036).
+- **`evals.golden.holdout(items, seed=...)`**: the seeded per-stratum split a prompt tuner never
+  trains on (`HOLDOUT_SHARE` = 0.2 of each stratum, at least one item). Items are grouped by
+  `stratum` (the key and the default stratum are arguments) and drawn in id order, so the same
+  seed and ids give the same split whatever order the items arrive in. A test pins the draw itself,
+  so a release cannot move a consumer's holdout under it.
+- **`grounding.numbers.hole_echo(text, hole=...)`**: the other half of `redact`. Returns the first
+  place a model copied the hole back as if it were a figure, or None. For a bracketed one-letter
+  hole (`[n]`), the bare letter where a figure stood counts too (`$n`, `Qn`, `nB`, `n%`); a word
+  that merely contains the letter does not.
+- **`adapters.rapidfuzz`** (new extra `[fuzzy]`, in `all`): `echoes_rubric(text, rubric)` and
+  `echo_score`. Is this line the prompt talking rather than a finding? `partial_ratio` of the
+  lower-cased line against the rubric, threshold 90 (verbatim spans scored 100 and real findings
+  44-77 in the measurement it was lifted from). A line under 20 characters or a blank rubric is
+  never an echo, and its score is None rather than 0.
 
 ### Fixed
 
@@ -25,16 +54,19 @@ All notable changes to this project are documented here. The format is based on
   that raises on open gets a `NoopGeneration`, reported as `llm_hook_failed` on the logger
   `llm_ports.observability`; a raising tee hook no longer stops later sinks;
   `OtelGeneration.end` always ends its span.
-- The number grader reads the whole text input: `generate` and the conversation path grade and
-  gate against the system text and the prompt, so a figure stated in the system text is licensed,
-  as the law a judge reads already said. The golden board (`board_graders`, `rows_of`) grades
-  the same text, so the board and the live call agree. `echo` now also counts a sentence copied
-  from the system text: a role gating on `echo` whose reply must repeat a system sentence is
-  now re-asked (ADR-0038).
-- `grounding.numbers.loose` licenses a spelled number only by the same whole number word in an
-  input (or a whole number word it is the tail of), never by letters inside another word: "ten" is
-  no longer licensed by "content". A plural licenses nothing: "hundreds" no longer licenses
-  "two hundred" (ADR-0038).
+- **A sampler setting the adapter never sends is a warning, not a silent drop (ADR-0037).** A
+  top-level key outside pydantic-ai's `ModelSettings` and not prefixed with a model family the
+  call may reach (read from the model class, so `openai_*` stays known on any OpenAI-compatible
+  provider) (`min_p`, `repeat_penalty`, `typical_p`, `stop`) was dropped before the wire with no
+  word. It is now a `CallWarning(kind="unsupported")` that names the known spelling (`stop` →
+  `stop_sequences`, `max_completion_tokens` → `max_tokens`) or `extra_body`, which is sent as
+  given. Expect new warnings on roles that set such keys at top level.
+- **The 5 s connect bound survives a per-call timeout (ADR-0037).** The pydantic-ai adapter set
+  `timeout` to the attempt's bound as one float, which replaced the client's connect bound: a host
+  that accepts no connection spent the whole attempt. `timeout` is now
+  `httpx.Timeout(attempt, connect=min(5, attempt))` for the `openai` and `anthropic` model
+  families; any other model (Google's GenerateContent and Mistral refuse the object) is sent the
+  attempt's bound in seconds, as before. A request's own `timeout` is kept as given.
 
 ## [1.41.0] - 2026-11-30
 

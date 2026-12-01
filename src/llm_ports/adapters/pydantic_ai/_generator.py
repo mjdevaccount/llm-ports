@@ -285,7 +285,9 @@ class PydanticAIGenerator(AdapterCore[GenRequest]):
         A subclass that supplies `model` on its own transport calls this to share the run, the
         validator and the classification.
         """
-        settings = call_settings(req.settings, req.clocks, streamed=req.stream_internally, cache=req.cache_prefix)
+        settings = call_settings(
+            req.settings, req.clocks, streamed=req.stream_internally, cache=req.cache_prefix, model=model
+        )
         agent, kept = build_agent(
             model,
             output,
