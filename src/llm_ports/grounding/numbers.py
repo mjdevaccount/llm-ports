@@ -22,6 +22,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation
+from functools import cache
 
 #: A digit run with optional thousands or decimal separators: `1,234.5`, `740`, `0.62`.
 NUM = re.compile(r"\d+(?:[.,]\d+)*")
@@ -73,7 +74,8 @@ def redact(text: str, *, hole: str, pattern: re.Pattern[str] = NUM) -> str:
 
     Args:
         text: The text to redact; None reads as empty.
-        hole: The replacement glyph, e.g. `[n]`. The caller validates that the model did not copy it.
+        hole: The replacement glyph, e.g. `[n]`. The caller validates that the model did not copy it
+            (`hole_echo`).
         pattern: What counts as a number; `NUM` by default.
 
     Returns:
@@ -82,6 +84,42 @@ def redact(text: str, *, hole: str, pattern: re.Pattern[str] = NUM) -> str:
     Rationale: ADR-0004.
     """
     return pattern.sub(hole, text or "")
+
+
+#: A bracketed one-character hole (`[n]`): its letter is what a model writes when it drops the brackets.
+_BRACKETED = re.compile(r"\[(\w)\]")
+
+
+@cache
+def _hole_pattern(hole: str) -> re.Pattern[str]:
+    forms = [re.escape(hole)]
+    m = _BRACKETED.fullmatch(hole)
+    if m:
+        x = re.escape(m.group(1))
+        # the letter where a figure stood: after a currency sign or a quarter mark, before a scale or a percent
+        forms += [rf"\${x}\b", rf"\bQ{x}\b", rf"(?<![A-Za-z]){x}[BMKT%](?![A-Za-z])"]
+    return re.compile("|".join(forms))
+
+
+def hole_echo(text: str, *, hole: str) -> str | None:
+    """Return the first place `text` copies a `redact` hole, or None when it copies none.
+
+    The other half of `redact`: a model that read redacted context can write the hole back as if it
+    were a figure ("revenue of [n]"). For a bracketed one-character hole (`[n]`), the bare letter
+    where a figure stood counts too: `$n`, `Qn`, `nB`, `nM`, `nK`, `nT`, `n%`. A word that merely
+    contains the letter does not.
+
+    Args:
+        text: The model's text; None reads as empty.
+        hole: The glyph `redact` was called with.
+
+    Returns:
+        The copied form as it appears in `text`, or None.
+
+    Rationale: ADR-0004.
+    """
+    m = _hole_pattern(hole).search(text or "")
+    return m.group(0) if m else None
 
 
 def shorten(text: str, width: int, *, placeholder: str = "…") -> str:
@@ -465,6 +503,7 @@ __all__ = [
     "LawExamples",
     "canon",
     "digits",
+    "hole_echo",
     "law_text",
     "loose",
     "redact",
