@@ -61,6 +61,13 @@
   "sdk_server",
   "sdk_tools"
  ],
+ "llm_ports.adapters.fastapi": [
+  "ERROR_CHARS",
+  "SpanIn",
+  "VerdictIn",
+  "VerdictOut",
+  "grounder_app"
+ ],
  "llm_ports.adapters.genai_prices": [
   "GenaiPricesPricer"
  ],
@@ -329,6 +336,12 @@
   "judge_inputs",
   "verdict_of"
  ],
+ "llm_ports.adapters.rapidfuzz": [
+  "ECHO_THRESHOLD",
+  "MIN_CHARS",
+  "echo_score",
+  "echoes_rubric"
+ ],
  "llm_ports.adapters.river": [
   "FEATURE_EPS",
   "RiverLogitPool",
@@ -590,6 +603,7 @@
   "Generate",
   "GeneratorFor",
   "GoldenRun",
+  "HOLDOUT_SHARE",
   "OutputFor",
   "PARALLEL",
   "citations_resolve",
@@ -597,6 +611,7 @@
   "fire_one",
   "fire_pack",
   "grade",
+  "holdout",
   "monitors",
   "read_golden",
   "resolve_pack",
@@ -761,6 +776,7 @@
   "NUMBER_WORDS",
   "canon",
   "digits",
+  "hole_echo",
   "law_text",
   "loose",
   "redact",

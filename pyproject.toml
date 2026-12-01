@@ -1,6 +1,6 @@
 [project]
 name = "llm-ports"
-version = "1.41.0"
+version = "1.43.0"
 description = "Thin Protocols for LLM work (Generator, Embedder, Reranker, Tracer, PromptSource, Judge, ...) and the one call path around them: roles from a tier table, prompt packs with a frozen content sha, per-call graders, named outcomes. Frameworks live behind the ports; pydantic-ai is the first adapter."
 readme = "README.md"
 license = "MIT"
@@ -98,9 +98,11 @@ agent-sdk = ["claude-agent-sdk>=0.2.189"]
 # `adapters.fastapi`: the server half of `adapters.http.HttpGrounder` (one Grounder on /health and
 # /verdict). Not in `all`: only the process that hosts a model needs it.
 serve = ["fastapi>=0.115"]
+# `adapters.rapidfuzz` (rubric echo: is a line the prompt talking rather than a finding?).
+fuzzy = ["rapidfuzz>=3"]
 # Every extra but `lettucedetect` (its model weighs hundreds of MB) and the `forecast` four (the
 # numpy/scipy/pandas stack, which a caller that only calls models never needs).
-all = ["llm-ports[pydantic-ai,http,evals,prices,langfuse,otel,sql,gepa,market,mcp]"]
+all = ["llm-ports[pydantic-ai,http,evals,prices,langfuse,otel,sql,gepa,market,mcp,fuzzy]"]
 
 [build-system]
 requires = ["hatchling"]
@@ -128,6 +130,7 @@ dev = [
     "opentelemetry-semantic-conventions>=0.58b0",
     "sqlglot>=30.22",
     "fastapi>=0.115",
+    "rapidfuzz>=3",
     "pytest-cov>=7.1.0",
     "pre-commit>=4.7",
     "import-linter>=2.15",
@@ -269,6 +272,7 @@ modules = [
     "llm_ports.adapters.pluggy",
     "llm_ports.adapters.pydantic_ai",
     "llm_ports.adapters.pydantic_evals",
+    "llm_ports.adapters.rapidfuzz",
     "llm_ports.adapters.river",
     "llm_ports.adapters.scoringrules",
     "llm_ports.adapters.sklearn",

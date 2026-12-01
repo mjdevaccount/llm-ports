@@ -7,11 +7,58 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.43.0] - 2026-11-30
+
+### Added
+
+- **`prompts.template_environment(loader=None)`**: the sandboxed Jinja2 environment packs render
+  in, over any loader, so a consumer's templates that are not packs (a package directory, a
+  string) render under the same rules.
+- **`market.GateCache.known`** and **`GateCache.forget()`**, **`LastKnown.forget()`**: whether the
+  switchboard has ever been read (a consumer starts a refresh before judging, or reports a
+  switchboard nobody consulted), and the way back to a fresh process (no gates, never read,
+  stale). Before, a consumer tracked "read once" beside the cache by wrapping its read.
+- **`adapters.fastapi`** (new extra `[serve]`, not in `all`): `grounder_app(grounder=None, *,
+  loader=, model=, on_event=)`, the server half of `adapters.http.HttpGrounder`. One `Grounder` on
+  `GET /health` (`ok|loading|failed`, 503 unless ok) and `POST /verdict` (the body `payload` sends;
+  503 while loading, 422 on a bad body). The model loads in a thread at startup; a failed load is a
+  `/health` verdict and a `grounder_load_failed` event, never a dead process. Inference is one at a
+  time under a lock, in a worker thread, so `/health` keeps answering.
+
+### Changed
+
+- `GateCache.check`'s `gate_unread` refusal names the category it refused.
+
+### Fixed
+
+- **Templates render in `ImmutableSandboxedEnvironment` (assessment 2.7).** `Pack.render_source`
+  renders candidate text a model may have written (a prompt tuner's proposal), and the plain
+  environment let a template reach Python internals through attribute access. A template that
+  reaches an unsafe attribute or calls a mutating method now raises
+  `jinja2.exceptions.SecurityError`. An ordinary template renders byte-equal, so no `content_sha`
+  or identity moves; a test pins the equality against the plain environment.
+
+## [1.42.0] - 2026-11-30
+
 ### Added
 
 - `observability.guarded_events(hook, logger)`, `observability.hook_failed(emit, hook, exc)` and
   the event name `observability.HOOK_FAILED` (`llm_hook_failed`): the one guard for consumer
   callbacks (ADR-0036).
+- **`evals.golden.holdout(items, seed=...)`**: the seeded per-stratum split a prompt tuner never
+  trains on (`HOLDOUT_SHARE` = 0.2 of each stratum, at least one item). Items are grouped by
+  `stratum` (the key and the default stratum are arguments) and drawn in id order, so the same
+  seed and ids give the same split whatever order the items arrive in. A test pins the draw itself,
+  so a release cannot move a consumer's holdout under it.
+- **`grounding.numbers.hole_echo(text, hole=...)`**: the other half of `redact`. Returns the first
+  place a model copied the hole back as if it were a figure, or None. For a bracketed one-letter
+  hole (`[n]`), the bare letter where a figure stood counts too (`$n`, `Qn`, `nB`, `n%`); a word
+  that merely contains the letter does not.
+- **`adapters.rapidfuzz`** (new extra `[fuzzy]`, in `all`): `echoes_rubric(text, rubric)` and
+  `echo_score`. Is this line the prompt talking rather than a finding? `partial_ratio` of the
+  lower-cased line against the rubric, threshold 90 (verbatim spans scored 100 and real findings
+  44-77 in the measurement it was lifted from). A line under 20 characters or a blank rubric is
+  never an echo, and its score is None rather than 0.
 
 ### Fixed
 

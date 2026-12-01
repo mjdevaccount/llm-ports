@@ -62,6 +62,7 @@ ADAPTERS = {
     "llm_ports.adapters.pluggy": ("market", "pluggy"),
     "llm_ports.adapters.pydantic_ai": ("pydantic-ai", "pydantic_ai"),
     "llm_ports.adapters.pydantic_evals": ("evals", "pydantic_evals"),
+    "llm_ports.adapters.rapidfuzz": ("fuzzy", "rapidfuzz"),
     "llm_ports.adapters.river": ("river", "river"),
     "llm_ports.adapters.scoringrules": ("scoringrules", "scoringrules"),
     "llm_ports.adapters.sklearn": ("sklearn", "sklearn"),
