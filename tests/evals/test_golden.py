@@ -203,3 +203,10 @@ class TestImages:
         # both directions: the same reply on a text board is held to the number law
         board, _ = golden.grade([{"id": "i-1"}], outs, role, GauntletEvaluator())
         assert board["by_grader"]["numbers_from_inputs"]["fail"] == 1
+
+
+def test_a_row_carries_the_system_text_the_model_was_sent() -> None:
+    from llm_ports.evals.golden import rows_of
+
+    rows = rows_of([{"id": "a"}, {"id": "b"}], {"a": {"prompt": "p", "system": "s"}})
+    assert [r["system"] for r in rows] == ["s", ""]

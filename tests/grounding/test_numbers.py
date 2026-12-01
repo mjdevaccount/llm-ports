@@ -80,7 +80,8 @@ def test_a_percent_sign_in_the_inputs_licenses_the_word_and_a_newline_join_never
     assert numbers.loose("up three percent", {"3"}, "up 3%") == ["three"]
     assert numbers.loose("up three percent", {"3"}, "up 3 points") == ["three", "percent"]
     assert numbers.loose("ten", set(), "Bit\nen route") == ["ten"]
-    assert numbers.loose("ten", set(), "Biten route") == []  # glued, the join would lie
+    assert numbers.loose("ten", set(), "Biten route") == ["ten"]  # inside another word (ADR-0038)
+    assert numbers.loose("1 million", {"1"}, "from 0million") == []  # glued to a digit, still shown
 
 
 def test_uncited_is_loose_in_the_cited_spans_shape() -> None:
@@ -287,3 +288,28 @@ class TestRerenders:
         assert numbers.rerenders("0.59", "", {"1.2.3", "0.5918"}) is True
         assert numbers.rerenders("0.59", "", {"1.2.3"}) is False
         assert numbers.rerenders("1.5", "", {"9" * 40}) is False  # more digits than the context holds
+
+
+class TestSpelledNumbersAreLicensedAsWholeWords:
+    """ADR-0038: a spelled number is licensed by the same whole word in an input, never by a substring."""
+
+    def test_a_word_inside_another_word_licenses_nothing(self) -> None:
+        assert numbers.loose("it rose ten points", set(), "the content of the note") == ["ten"]
+        assert numbers.loose("seven left", set(), "the seventies were quiet") == ["seven"]
+
+    def test_the_whole_word_still_licenses(self) -> None:
+        assert numbers.loose("it rose ten points", set(), "Ten points, then a pause") == []
+
+    def test_a_tail_fragment_is_licensed_by_a_whole_word_ending_in_it(self) -> None:
+        assert numbers.loose("2 illion", {"2"}, "two million") == []
+
+    def test_percent_from_a_percent_sign_still_holds(self) -> None:
+        assert numbers.loose("five percent", set(), "five of them, 5%") == []
+
+
+def test_the_input_side_is_bounded_by_letters_of_any_script() -> None:
+    """ADR-0038: a number word inside a word of any script licenses nothing; a plural licenses nothing."""
+    assert numbers.loose("ten", set(), "\u00e9ten") == ["ten"]
+    assert numbers.loose("ten", set(), "_ten_") == []
+    assert numbers.loose("two hundred", set(), "hundreds") == ["two", "hundred"]
+    assert "\\b" not in numbers._SHOWN_WORDS.pattern, "the input side must not inherit the reply side's bounds"

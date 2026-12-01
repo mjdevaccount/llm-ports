@@ -17,6 +17,19 @@ All notable changes to this project are documented here. The format is based on
   values, and `rendered()` is the map `slots.fill` reads. Also exported as `grounding.Fact` and
   `grounding.FactBook`.
 
+### Fixed
+
+- The number grader reads the whole text input: `generate` and the conversation path grade and
+  gate against the system text and the prompt, so a figure stated in the system text is licensed,
+  as the law a judge reads already said. The golden board (`board_graders`, `rows_of`) grades
+  the same text, so the board and the live call agree. `echo` now also counts a sentence copied
+  from the system text: a role gating on `echo` whose reply must repeat a system sentence is
+  now re-asked (ADR-0038).
+- `grounding.numbers.loose` licenses a spelled number only by the same whole number word in an
+  input (or a whole number word it is the tail of), never by letters inside another word: "ten" is
+  no longer licensed by "content". A plural licenses nothing: "hundreds" no longer licenses
+  "two hundred" (ADR-0038).
+
 ## [1.42.0] - 2026-11-30
 
 ### Added

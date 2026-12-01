@@ -74,7 +74,7 @@ def loose(text: str, allowed: set[str], words_ok: str = "", *, strip_links: bool
     Args:
         text: The text to check.
         allowed: Licensed digit runs by value (see `allowed_numbers`).
-        words_ok: A substring haystack for spelled numbers. To license a word found in any of
+        words_ok: The input text that licenses spelled numbers, as whole words. To license a word in any of
             several inputs, join them on a newline.
         strip_links: Drop every markdown link whole, label and target, before checking. Use it only
             where code writes the links: a number inside a label is not checked.
