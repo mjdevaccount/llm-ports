@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `grounding.slots` closed-choice output helpers. `literal_of(values)` is a `Literal` over the
+  given strings (sorted, deduplicated; empty is a `ValueError`). `union_of(models)` is the one
+  model, or a `Union` of several. `capped_str(chars, n)` and `slot_str(ids, n)` are `create_model`
+  field definitions that carry the cap both in the pattern and on `max_length`.
+  `rag.cite.citation_schema` is built from them.
+
 ## [1.44.0] - 2026-12-01
 
 ### Added

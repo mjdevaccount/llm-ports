@@ -27,7 +27,11 @@ Rationale: ADR-0002, ADR-0005.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any, Literal, Union
+
+from pydantic import BaseModel, Field
+from pydantic.fields import FieldInfo
 
 from llm_ports.grounding import _belt as grounding
 from llm_ports.grounding import numbers
@@ -87,6 +91,77 @@ def slot_pattern(ids: Iterable[str], n: int) -> str:
     if len(s) == 2:
         return rf"^({c}{s[0]}({c}{s[1]})?|{c}{s[1]}({c}{s[0]})?)?{c}$"
     return rf"^({PROSE_CHARS}|{'|'.join(s)}){{0,{n}}}$"
+
+
+def literal_of(values: Iterable[str]) -> Any:
+    """Return `Literal[...]` over `values`: a field the grammar can fill with only these strings.
+
+    The closed choice is how a model picks an id, a level or a label it was given and cannot
+    invent one: the schema-to-grammar compiler turns the literal into an enum.
+
+    Args:
+        values: The allowed strings; duplicates are collapsed and the order is sorted, so the
+            same set always builds the same schema.
+
+    Returns:
+        A `Literal` type, for a pydantic field annotation (`list[literal_of(ids)]` for several).
+
+    Raises:
+        ValueError: `values` is empty (a choice with no option can only fail).
+    """
+    uniq = tuple(sorted(set(values)))
+    if not uniq:
+        raise ValueError("a closed choice needs at least one value")
+    return Literal[uniq]
+
+
+def union_of(models: Sequence[type[BaseModel]]) -> Any:
+    """Return the one model, or `Union[...]` of several: one variant per allowed shape.
+
+    Args:
+        models: The variants, in the order the schema lists them.
+
+    Returns:
+        The model itself when there is one (a one-member union is noise in the schema), else a
+        `Union` type for a pydantic field annotation.
+
+    Raises:
+        ValueError: `models` is empty.
+    """
+    if not models:
+        raise ValueError("a union needs at least one model")
+    return models[0] if len(models) == 1 else Union[tuple(models)]  # noqa: UP007  # a runtime-built union
+
+
+def capped_str(chars: str, n: int, *, description: str = "") -> tuple[type[str], FieldInfo]:
+    """Return a `create_model` field definition: a string of `chars` capped at `n`, twice.
+
+    The cap goes inside the pattern (`capped_pattern`, which the grammar enforces) and on
+    `max_length` (which pydantic enforces exactly). Writing only one of them is the mistake this
+    exists to prevent.
+
+    Args:
+        chars: One regex character class, e.g. `PROSE_CHARS`.
+        n: The most characters.
+        description: The field description the model reads in the schema.
+    """
+    return (str, Field(pattern=capped_pattern(chars, n), max_length=n, description=description))
+
+
+def slot_str(ids: Iterable[str], n: int, *, description: str = "") -> tuple[type[str], FieldInfo]:
+    """Return a `create_model` field definition: prose that may cite exactly `ids` as `{id}`.
+
+    The pattern is `slot_pattern(ids, n)` and `max_length` is `n`.
+
+    Args:
+        ids: The slot ids the run may cite.
+        n: The cap.
+        description: The field description the model reads in the schema.
+
+    Raises:
+        ValueError: An id a digit-free grammar could not write.
+    """
+    return (str, Field(pattern=slot_pattern(ids, n), max_length=n, description=description))
 
 
 def cited(text: str) -> list[str]:
@@ -174,11 +249,15 @@ __all__ = [
     "SLOT",
     "belt",
     "capped_pattern",
+    "capped_str",
     "cited",
     "fill",
+    "literal_of",
     "loose",
     "problems",
     "prose_pattern",
     "slot_pattern",
+    "slot_str",
     "to_prose",
+    "union_of",
 ]
