@@ -92,6 +92,12 @@
     options:
       show_root_heading: false
 
+## `llm_ports.adapters.rapidfuzz`
+
+::: llm_ports.adapters.rapidfuzz
+    options:
+      show_root_heading: false
+
 ## `llm_ports.adapters.lettucedetect`
 
 ::: llm_ports.adapters.lettucedetect

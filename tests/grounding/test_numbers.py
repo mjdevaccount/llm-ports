@@ -32,6 +32,41 @@ def test_redact_fills_every_number_with_the_callers_hole() -> None:
     assert numbers.redact("Net at 580.5, up 3%", hole="[n]") == "Net at [n], up [n]%"
 
 
+@pytest.mark.parametrize(
+    ("text", "copied"),
+    [
+        ("revenue of [n] this year", "[n]"),
+        ("up [n]% on the week", "[n]"),
+        ("priced at $n a unit", "$n"),
+        ("guidance for Qn was cut", "Qn"),
+        ("a nB charge", "nB"),
+        ("down n% since", "n%"),
+        ("an nM loss", "nM"),
+    ],
+)
+def test_hole_echo_names_the_copied_hole_and_the_bare_letter_where_a_figure_stood(text: str, copied: str) -> None:
+    assert numbers.hole_echo(text, hole="[n]") == copied
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["nothing copied here", "a banner in Boston", "nominal and n-gram and naM", "", None, "Q1 was 4.1B"],
+)
+def test_hole_echo_passes_words_that_merely_contain_the_letter(text: str | None) -> None:
+    assert numbers.hole_echo(text, hole="[n]") is None  # type: ignore[arg-type]
+
+
+def test_hole_echo_round_trips_redact() -> None:
+    redacted = numbers.redact("Net at 580.5, up 3%", hole="[n]")
+    assert numbers.hole_echo(redacted, hole="[n]") == "[n]"
+    assert numbers.hole_echo("Net was steady", hole="[n]") is None
+
+
+def test_hole_echo_on_an_unbracketed_hole_reads_only_the_hole() -> None:
+    assert numbers.hole_echo("value <num> here", hole="<num>") == "<num>"
+    assert numbers.hole_echo("$n and nB", hole="<num>") is None
+
+
 def test_loose_names_every_unlicensed_figure_in_order_with_repeats() -> None:
     allowed = numbers.digits("the level is 580.50, nine voters")
     words = "the level is 580.50\nnine voters"
