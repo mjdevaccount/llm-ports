@@ -34,7 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from llm_ports.call import Hooks, generate, require_ok
 from llm_ports.call.roles import Role
-from llm_ports.grounding.slots import PROSE_CHARS, capped_pattern
+from llm_ports.grounding.slots import PROSE_CHARS, capped_str, literal_of
 from llm_ports.ports import (
     Chunk,
     CitedAnswer,
@@ -133,18 +133,11 @@ def citation_schema(
     )
     if clash:
         raise ValueError(f"field name(s) {clash} are reserved or repeated")
-    cite: Any = Literal[tuple(ids)]
+    cite: Any = literal_of(ids)
     claim = create_model(
         claim_name or f"{name}Claim",
         __config__=_STRICT,
-        text=(
-            str,
-            Field(
-                pattern=capped_pattern(text_chars, text_max),
-                max_length=text_max,
-                description=text_description,
-            ),
-        ),
+        text=capped_str(text_chars, text_max, description=text_description),
         evidence_ids=(list[cite], Field(min_length=1, max_length=max_evidence)),
         **extra_claim,
     )

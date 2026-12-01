@@ -802,13 +802,17 @@
   "SLOT",
   "belt",
   "capped_pattern",
+  "capped_str",
   "cited",
   "fill",
+  "literal_of",
   "loose",
   "problems",
   "prose_pattern",
   "slot_pattern",
-  "to_prose"
+  "slot_str",
+  "to_prose",
+  "union_of"
  ],
  "llm_ports.learn": [
   "Clause",

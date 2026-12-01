@@ -87,3 +87,60 @@ def test_to_prose_admits_every_prose_character_and_its_output_always_matches_the
         assert slots.to_prose(f"a{c}b") in ("a b", "ab"), c  # a space, or gone with its digits
     for s in ("a1b", "x{y}", "k=v", "a_b", "50%", "#tag", 'say "hi"', "14:00 ET"):
         assert re.fullmatch(slots.PROSE_PATTERN, slots.to_prose(s)), s
+
+
+def test_literal_of_admits_only_its_values_sorted_and_deduplicated() -> None:
+    from typing import get_args
+
+    from pydantic import ValidationError, create_model
+
+    pick = slots.literal_of(["b", "a", "b"])
+    assert get_args(pick) == ("a", "b")
+    m = create_model("Pick", choice=(pick, ...))
+    assert m(choice="a").choice == "a"  # type: ignore[attr-defined]  # a model built at runtime
+    with pytest.raises(ValidationError):
+        m(choice="c")
+    assert m.model_json_schema()["properties"]["choice"]["enum"] == ["a", "b"]
+    with pytest.raises(ValueError, match="at least one value"):
+        slots.literal_of([])
+
+
+def test_union_of_one_model_is_the_model_and_several_validate_as_either() -> None:
+    from pydantic import ConfigDict, ValidationError, create_model
+
+    strict = ConfigDict(extra="forbid")
+    up = create_model("Up", __config__=strict, way=(slots.literal_of(["up"]), ...))
+    down = create_model("Down", __config__=strict, way=(slots.literal_of(["down"]), ...), floor=(str, ...))
+    assert slots.union_of([up]) is up
+    m = create_model("Move", move=(slots.union_of([up, down]), ...))
+    assert type(m(move={"way": "down", "floor": "x"}).move).__name__ == "Down"  # type: ignore[attr-defined]
+    with pytest.raises(ValidationError):
+        m(move={"way": "sideways"})
+    with pytest.raises(ValueError, match="at least one model"):
+        slots.union_of([])
+
+
+def test_capped_str_puts_the_cap_in_the_pattern_and_on_max_length() -> None:
+    from pydantic import ValidationError, create_model
+
+    m = create_model("Line", text=slots.capped_str(slots.PROSE_CHARS, 5, description="words"))
+    prop = m.model_json_schema()["properties"]["text"]
+    assert prop["pattern"] == slots.capped_pattern(slots.PROSE_CHARS, 5) and prop["maxLength"] == 5
+    assert prop["description"] == "words"
+    assert m(text="ab cd").text == "ab cd"  # type: ignore[attr-defined]
+    for bad in ("abcdef", "a1"):
+        with pytest.raises(ValidationError):
+            m(text=bad)
+
+
+def test_slot_str_admits_only_its_slots() -> None:
+    from pydantic import ValidationError, create_model
+
+    m = create_model("Line", text=slots.slot_str(["entry_px"], 40))
+    prop = m.model_json_schema()["properties"]["text"]
+    assert prop["pattern"] == slots.slot_pattern(["entry_px"], 40) and prop["maxLength"] == 40
+    assert m(text="in at {entry_px}").text == "in at {entry_px}"  # type: ignore[attr-defined]
+    with pytest.raises(ValidationError):
+        m(text="in at {exit_px}")
+    with pytest.raises(ValueError, match="slot ids"):
+        slots.slot_str(["px1"], 40)
