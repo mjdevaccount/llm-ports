@@ -50,6 +50,7 @@ NEEDS_AN_EXTRA = ("llm_ports.adapters", "llm_ports.testing.langfuse", "llm_ports
 #: Each adapter, the extra that installs it, and the vendor module its import needs first.
 ADAPTERS = {
     "llm_ports.adapters.claude_agent_sdk": ("agent-sdk", "claude_agent_sdk"),
+    "llm_ports.adapters.fastapi": ("serve", "fastapi"),
     "llm_ports.adapters.genai_prices": ("prices", "genai_prices"),
     "llm_ports.adapters.gepa": ("gepa", "gepa"),
     "llm_ports.adapters.http": ("http", "httpx"),

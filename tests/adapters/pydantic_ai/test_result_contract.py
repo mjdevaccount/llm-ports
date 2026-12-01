@@ -298,6 +298,15 @@ async def test_rc8_an_ignored_setting_yields_exactly_one_warning() -> None:
     assert [(w.kind, w.setting) for w in res.warnings] == [("unsupported", "temperature")]
 
 
+async def test_a_sampler_setting_the_adapter_never_sends_is_a_warning_not_a_silent_drop() -> None:
+    """ADR-0037: `min_p`, `repeat_penalty`, `stop` were dropped before the wire with no word."""
+    settings = {"min_p": 0.05, "repeat_penalty": 1.1, "stop": ["\n"], "extra_body": {"min_p": 0.05}, "seed": 1}
+    res = await PydanticAIGenerator(_replies("ok")).generate(GenRequest(model="m", prompt="p", settings=settings), str)
+    got = {w.setting: w.detail for w in res.warnings if w.kind == "unsupported"}
+    assert sorted(got) == ["min_p", "repeat_penalty", "stop"], "extra_body and seed are sent, so never warned"
+    assert "'stop_sequences'" in got["stop"] and "'extra_body'" in got["min_p"]
+
+
 async def test_a_model_that_ignores_nothing_warns_nothing() -> None:
     req = GenRequest(model="m", prompt="p", settings={"temperature": 0.2})
     res = await PydanticAIGenerator(_replies("ok")).generate(req, str)

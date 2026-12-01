@@ -95,6 +95,9 @@ mcp = ["mcp>=2.3"]
 # `adapters.claude_agent_sdk`: the same list as in-process tools for the Claude Agent SDK. Not in
 # `all`: the SDK wheel bundles its CLI binary, which a caller that serves tools only over MCP never needs.
 agent-sdk = ["claude-agent-sdk>=0.2.189"]
+# `adapters.fastapi`: the server half of `adapters.http.HttpGrounder` (one Grounder on /health and
+# /verdict). Not in `all`: only the process that hosts a model needs it.
+serve = ["fastapi>=0.115"]
 # Every extra but `lettucedetect` (its model weighs hundreds of MB) and the `forecast` four (the
 # numpy/scipy/pandas stack, which a caller that only calls models never needs).
 all = ["llm-ports[pydantic-ai,http,evals,prices,langfuse,otel,sql,gepa,market,mcp]"]
@@ -124,6 +127,7 @@ dev = [
     "opentelemetry-sdk>=1.30",
     "opentelemetry-semantic-conventions>=0.58b0",
     "sqlglot>=30.22",
+    "fastapi>=0.115",
     "pytest-cov>=7.1.0",
     "pre-commit>=4.7",
     "import-linter>=2.15",
@@ -251,6 +255,7 @@ name = "adapters do not import each other"
 type = "independence"
 modules = [
     "llm_ports.adapters.claude_agent_sdk",
+    "llm_ports.adapters.fastapi",
     "llm_ports.adapters.genai_prices",
     "llm_ports.adapters.gepa",
     "llm_ports.adapters.http",

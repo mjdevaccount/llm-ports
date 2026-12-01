@@ -209,7 +209,9 @@ class GenRequest:
         prompt: The rendered user prompt.
         system: The rendered system prompt; empty for none.
         images: (bytes, MIME type) pairs for a vision model.
-        settings: Sent to the model verbatim (max_tokens, temperature, seed, top_p, extra_body).
+        settings: Model settings (max_tokens, temperature, seed, top_p, extra_body). An adapter
+            sends the keys its vendor layer knows and `extra_body` as given; a key it cannot
+            send is a `CallWarning(kind="unsupported")` on the result, never a silent drop.
         self_hosted: True for a self-hosted tier. An adapter may take a lease on that model group,
             and a role sends it the thinking switch.
         timeout_s: The call's bound, in seconds: `Deadline(total_s=timeout_s)` when `deadline` is None.
