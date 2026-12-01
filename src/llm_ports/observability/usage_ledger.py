@@ -15,8 +15,8 @@ Gap-filled empty buckets are the adapter's to drop before rows reach here.
 
 Invariants:
     - Pure: no I/O, no clock.
-    - A `LedgerRow` holds finite numbers only (it refuses inf and nan), so `rollup_names` and
-      `rollup_days` never raise on rows built as `LedgerRow`.
+    - A `LedgerRow` holds finite numbers only (it refuses inf and nan). `rollup_names` and
+      `rollup_days` raise only `OverflowError`, when finite rows sum past the float range.
 
 Rationale: ADR-0043.
 """
@@ -174,7 +174,10 @@ def rollup_names(
             then counts unpriced).
 
     Returns:
-        One `NameUsage` per name, sorted by `last_ts` descending (None last). Never raises.
+        One `NameUsage` per name, sorted by `last_ts` descending (None last).
+
+    Raises:
+        OverflowError: Finite rows whose sums overflow the float range.
     """
     out = [
         NameUsage(
@@ -202,7 +205,10 @@ def rollup_days(rows: Iterable[LedgerRow], *, priced: Mapping[Cell, int] | None)
         priced: `priced_cells` over the same window, or None when that read failed.
 
     Returns:
-        One `DaySpend` per (day, model, name). A token side no row carried is None. Never raises.
+        One `DaySpend` per (day, model, name). A token side no row carried is None.
+
+    Raises:
+        OverflowError: Finite rows whose sums overflow the float range.
     """
     acc = _rollup(rows, lambda r: (r.bucket.date() if r.bucket else None, r.model, r.name), priced)
     out = [

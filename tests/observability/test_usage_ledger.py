@@ -104,3 +104,11 @@ def test_a_row_refuses_a_non_finite_number(field: str, value: float) -> None:
 def test_priced_cells_refuses_a_non_finite_count() -> None:
     with pytest.raises(ValueError, match="non-finite"):
         priced_cells([("a", "m", float("nan"))])
+
+
+def test_finite_rows_whose_sums_overflow_raise_as_documented() -> None:
+    rows = [LedgerRow("a", "m", None, 1e308, tokens=1.0)] * 2
+    with pytest.raises(OverflowError):
+        rollup_names(rows, errors={}, priced=None)
+    with pytest.raises(OverflowError):
+        rollup_days(rows, priced=None)
