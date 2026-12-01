@@ -38,6 +38,12 @@
     options:
       show_root_heading: false
 
+## `llm_ports.adapters.fastapi`
+
+::: llm_ports.adapters.fastapi
+    options:
+      show_root_heading: false
+
 ## `llm_ports.adapters.langfuse.tracer`
 
 ::: llm_ports.adapters.langfuse.tracer

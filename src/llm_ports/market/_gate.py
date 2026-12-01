@@ -59,7 +59,7 @@ class LastKnown[T]:
         on_event: Receives `market_read_failed`; without one, the stdlib logger `llm_ports.market`.
     """
 
-    __slots__ = ("_clock", "_emit", "_fresh_until", "_known", "_read", "_value", "name", "ttl_s")
+    __slots__ = ("_clock", "_emit", "_fresh_until", "_initial", "_known", "_read", "_value", "name", "ttl_s")
 
     def __init__(
         self,
@@ -74,6 +74,7 @@ class LastKnown[T]:
         self.name: str = name
         self.ttl_s: float = ttl_s
         self._read = read
+        self._initial = initial
         self._value = initial
         self._clock = clock
         self._emit = guarded_events(on_event, "llm_ports.market")
@@ -119,6 +120,12 @@ class LastKnown[T]:
 
     def invalidate(self) -> None:
         """Mark the value stale; the next `get` reads."""
+        self._fresh_until = None
+
+    def forget(self) -> None:
+        """Back to the state at construction: `initial`, never read (`known` False), stale."""
+        self._value = self._initial
+        self._known = False
         self._fresh_until = None
 
 
@@ -176,6 +183,15 @@ class GateCache:
         self._window = f"{window} " if window else ""
 
     @property
+    def known(self) -> bool:
+        """Whether a read has ever succeeded (or gates were primed).
+
+        False means `check` refuses as `gate_unread` (or admits, when built `fail_open`). A consumer
+        reads it to start a refresh before judging, or to report a switchboard nobody consulted.
+        """
+        return self._cached.known
+
+    @property
     def gates(self) -> Mapping[str, Gate]:
         """The last cached gates, without a read."""
         return self._cached.value
@@ -192,6 +208,10 @@ class GateCache:
         """Mark the cache stale; the next `refresh` reads."""
         self._cached.invalidate()
 
+    def forget(self) -> None:
+        """Back to a fresh process: no gates, never read, stale (a test, a re-seeded switchboard)."""
+        self._cached.forget()
+
     def check(self, category: str | None) -> str | None:
         """Judge `category` against the cached gates: the refusal reason, or None to admit. Never raises.
 
@@ -204,7 +224,11 @@ class GateCache:
         if not self._cached.known:
             serving = "open" if self._fail_open else "closed"
             self._emit(logging.WARNING, "market_gate_unread", {"category": category, "serving": serving})
-            return None if self._fail_open else f"{GATE_UNREAD}: the gates were never read; refresh() at boot"
+            return (
+                None
+                if self._fail_open
+                else f"{GATE_UNREAD}: {category} judged before the gates were ever read; refresh() at boot"
+            )
         gate = self._cached.value.get(category)
         if gate is None:
             return None

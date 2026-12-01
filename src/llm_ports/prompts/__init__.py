@@ -12,6 +12,7 @@ from llm_ports.prompts._packs import (
     scan,
     served_shas,
     sha,
+    template_environment,
     unevaluated,
 )
 from llm_ports.prompts._repo import RepoPromptSource
@@ -38,5 +39,6 @@ __all__ = [
     "schema_sha",
     "served_shas",
     "sha",
+    "template_environment",
     "unevaluated",
 ]

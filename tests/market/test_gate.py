@@ -131,3 +131,30 @@ async def test_a_fail_closed_refusal_emits_gate_unread_too_until_a_refresh_succe
     await gates.refresh()
     events.seen.clear()
     assert gates.check("demo.on") is None and events.seen == [], "read once: judged from the gates, silently"
+
+
+async def test_known_follows_the_first_good_read_and_forget_goes_back_to_a_fresh_process() -> None:
+    clock = Clock()
+    gates = GateCache(Store(RuntimeError("db down"), {"demo.off": Gate(enabled=False)}, {}), clock=clock)
+    assert not gates.known
+    await gates.refresh()
+    assert not gates.known, "a failed read is not a read"
+    gates.invalidate()
+    await gates.refresh()
+    assert gates.known and gates.check("demo.off") is not None
+    gates.forget()
+    assert not gates.known and gates.gates == {}, "forgotten: no gates, never read"
+    reason = gates.check("demo.off")
+    assert reason is not None and reason.startswith(f"{GATE_UNREAD}: demo.off "), "unread again: refused, naming it"
+    await gates.refresh()  # stale after forget: the next refresh reads, without an invalidate
+    assert gates.known and gates.check("demo.off") is None
+
+
+async def test_last_known_forget_restores_the_initial_value_and_reads_next() -> None:
+    store = Store(5)
+    value = LastKnown(store, 0, clock=Clock())
+    value.prime(3)
+    assert value.known and await value.get() == 3 and store.reads == 0
+    value.forget()
+    assert not value.known and value.value == 0 and not value.fresh
+    assert await value.get() == 5 and store.reads == 1

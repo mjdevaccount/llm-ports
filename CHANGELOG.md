@@ -21,6 +21,19 @@ All notable changes to this project are documented here. The format is based on
 - `grounding.slots.capped_pattern(chars, n)`: a character class with its cap inside the pattern.
 - `ports.GrounderUnavailable`, the one exception the `Grounder` port names. `adapters.http`
   exports the same class.
+- **`prompts.template_environment(loader=None)`**: the sandboxed Jinja2 environment packs render
+  in, over any loader, so a consumer's templates that are not packs (a package directory, a
+  string) render under the same rules.
+- **`market.GateCache.known`** and **`GateCache.forget()`**, **`LastKnown.forget()`**: whether the
+  switchboard has ever been read (a consumer starts a refresh before judging, or reports a
+  switchboard nobody consulted), and the way back to a fresh process (no gates, never read,
+  stale). Before, a consumer tracked "read once" beside the cache by wrapping its read.
+- **`adapters.fastapi`** (new extra `[serve]`, not in `all`): `grounder_app(grounder=None, *,
+  loader=, model=, on_event=)`, the server half of `adapters.http.HttpGrounder`. One `Grounder` on
+  `GET /health` (`ok|loading|failed`, 503 unless ok) and `POST /verdict` (the body `payload` sends;
+  503 while loading, 422 on a bad body). The model loads in a thread at startup; a failed load is a
+  `/health` verdict and a `grounder_load_failed` event, never a dead process. Inference is one at a
+  time under a lock, in a worker thread, so `/health` keeps answering.
 - **`grounding.facts`: `Fact` and `FactBook`**, the producer half of `slots` (ADR-0039). A `Fact`
   is one citable value (id, family, source, kind, value, rendered text, time, url) whose id is
   checked against the slot grammar at construction. `FactBook` records facts for one `asof`:
@@ -29,8 +42,21 @@ All notable changes to this project are documented here. The format is based on
   values, and `rendered()` is the map `slots.fill` reads. Also exported as `grounding.Fact` and
   `grounding.FactBook`.
 
+### Changed
+
+- `GateCache.check`'s `gate_unread` refusal names the category it refused.
+- The `jinja2` floor is now `>=3.1.6`. Earlier releases let a sandboxed template call `list.pop`
+  (refused from 3.1.5) and escape the sandbox through `|attr` (CVE-2025-27516, fixed in 3.1.6), so
+  the sandbox guarantee holds only from 3.1.6.
+
 ### Fixed
 
+- **Templates render in `ImmutableSandboxedEnvironment` (assessment 2.7).** `Pack.render_source`
+  renders candidate text a model may have written (a prompt tuner's proposal), and the plain
+  environment let a template reach Python internals through attribute access. A template that
+  reaches an unsafe attribute or calls a mutating method now raises
+  `jinja2.exceptions.SecurityError`. An ordinary template renders byte-equal, so no `content_sha`
+  or identity moves; a test pins the equality against the plain environment.
 - The number grader reads the whole text input: `generate` and the conversation path grade and
   gate against the system text and the prompt, so a figure stated in the system text is licensed,
   as the law a judge reads already said. The golden board (`board_graders`, `rows_of`) grades
