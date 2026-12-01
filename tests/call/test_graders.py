@@ -384,3 +384,73 @@ class TestNullish:
     def test_a_declared_path_exempts_a_nullish_choice(self) -> None:
         s = cg.schema_complete(PROMPT, {"a": "x", "category": "none"}, ROLE, nullish=True, nullable={"category"})
         assert s.passed
+
+
+class TestEchoReadsNoUrlAsProse:
+    """A URL is a citation: split on `.`, it read as sentence fragments copied from the prompt."""
+
+    LINKS = (
+        "Findings: https://www.example.org/reports/annual-review-of-the-river-gauge-network.html and "
+        "https://data.example.net/gauges/upstream-station-readings-for-the-whole-season.csv were read."
+    )
+
+    def test_a_reply_that_keeps_its_prompts_links_is_not_an_echo(self) -> None:
+        reply = {
+            "summary": "The upstream gauge led the spillway by most of a day this season.",
+            "sources": [
+                "https://www.example.org/reports/annual-review-of-the-river-gauge-network.html",
+                "https://data.example.net/gauges/upstream-station-readings-for-the-whole-season.csv",
+            ],
+        }
+        s = cg.echo(self.LINKS, reply, ROLE)
+        assert s.passed and s.value == 0.0, s.reason
+
+    def test_prose_copied_around_a_url_is_still_read(self) -> None:
+        url = "https://www.example.org/a/long/path/to/the/source/document.html"
+        s = cg.echo(f"{COPIED} See {url} for more.", {"a": f"{COPIED} {url}"}, ROLE)
+        assert not s.passed and "1/1 sentences copied" in s.reason
+
+    def test_a_reply_with_no_url_scores_as_before(self) -> None:
+        own = "Rain was the tell and the upstream gauge read high all evening."
+        bad = cg.echo(PROMPT, {"a": COPIED, "b": own}, ROLE)
+        assert (bad.value, bad.passed) == (0.5, False)
+
+
+class TestSchemaCompleteByPack:
+    PACKED = Role("test.packed", tier="local", max_tokens=5, graders=("schema_complete",), pack="demo.lines")
+
+    def test_a_pack_declared_null_is_an_answer_on_a_dict_reply(self) -> None:
+        reply = {"memo": "two lines", "lines": [{"sku": "a1", "unit_low": None, "note": None}]}
+        assert not cg.schema_complete("", reply, self.PACKED).passed, (
+            "the built-in entry: every dict None is unanswered"
+        )
+        seen: list[str] = []
+
+        def nullable_of(pack: str) -> frozenset[str]:
+            seen.append(pack)
+            return frozenset({"lines[].unit_low"})
+
+        s = cg.schema_complete_by_pack(nullable_of)("", reply, self.PACKED)
+        assert seen == ["demo.lines"]
+        assert not s.passed and s.reason == "empty: ['lines[0].note']", "an undeclared null stays unanswered"
+        both = cg.schema_complete_by_pack(lambda _p: {"lines[].unit_low", "lines[].note"})("", reply, self.PACKED)
+        assert both.passed and both.value == 1.0
+
+    def test_no_pack_no_dict_or_no_path_scores_as_the_built_in(self) -> None:
+        def never(_p: str) -> frozenset[str]:
+            raise AssertionError("not looked up")
+
+        grader = cg.schema_complete_by_pack(never)
+        assert grader("", {"a": None}, ROLE) == cg.schema_complete("", {"a": None}, ROLE), "no pack"
+        line = _Line(sku="a1")
+        assert grader("", line, self.PACKED) == cg.schema_complete("", line, self.PACKED), "a pydantic value"
+        empty = cg.schema_complete_by_pack(lambda _p: ())
+        assert empty("", {"a": None}, self.PACKED) == cg.schema_complete("", {"a": None}, self.PACKED)
+
+    def test_a_lookup_that_raises_is_a_crashed_score(self) -> None:
+        def boom(_p: str) -> frozenset[str]:
+            raise KeyError("demo.lines")
+
+        table = {**cg.GRADERS, "schema_complete": cg.schema_complete_by_pack(boom)}
+        s = cg.score_one("schema_complete", "", {"a": None}, self.PACKED, table)
+        assert s.value == cg.CRASHED and not s.passed and "KeyError" in s.reason
