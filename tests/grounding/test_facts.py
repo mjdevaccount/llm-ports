@@ -105,3 +105,32 @@ class TestEdges:
         book.text("note", "f", "s", "  \n ", ASOF)
         book.cat("mode", "f", "s", "   ", ASOF)
         assert book.facts == {}
+
+
+def _book() -> FactBook:
+    book = FactBook(ASOF)
+    book.num("price", "px", "feed", "level", 101.25, _two, ASOF)
+    book.num("change_pct", "px", "feed", "number", -0.5, _two, ASOF)
+    book.num("a:b", "px", "feed", "number", 3.0, _two, ASOF)
+    book.cat("trend", "px", "feed", "up", ASOF)
+    book.fresh_at("quotes", None, 60)
+    return book
+
+
+def test_names_are_the_numeric_facts_an_op_can_write() -> None:
+    assert _book().names() == {"price": 101.25, "change_pct": -0.5}
+
+
+def test_recheck_over_names_is_recheck_over_the_hand_built_map() -> None:
+    from llm_ports.grounding.derive import recheck
+
+    book = _book()
+    hand = {"price": 101.25, "change_pct": -0.5}
+    for op, shown in (
+        ("price * 2 = 101.25 * 2 = 202.5", "202.5"),
+        ("price + 1 = 100 + 1 = 101", "101"),
+        ("change_pct < 0", None),
+    ):
+        assert recheck(op, shown, facts=book.names()) == recheck(op, shown, facts=hand)
+    assert recheck("price + 1 = 100 + 1 = 101", "101", facts=book.names()).verdict == "breaks"
+    assert recheck("price + 1 = 100 + 1 = 101", "101").verdict == "holds"  # the names are what break it

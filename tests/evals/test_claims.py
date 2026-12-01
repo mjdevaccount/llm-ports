@@ -165,3 +165,17 @@ class TestSplitAndFlips:
         assert cl.fact_table([cl.Fact("F1", "subtotal = 90.00"), cl.Fact("F2", "tax = 10.00")]) == (
             "F1 subtotal = 90.00\nF2 tax = 10.00"
         )
+
+
+def test_judge_facts_are_the_book_rendered_under_the_same_ids() -> None:
+    import datetime as dt
+
+    from llm_ports.grounding import FactBook
+
+    asof = dt.datetime(2026, 1, 5, tzinfo=dt.UTC)
+    book = FactBook(asof)
+    book.num("price", "px", "feed", "level", 101.25, lambda x: f"{x:.2f}", asof)
+    book.fresh_at("quotes", None, 60)
+    got = cl.judge_facts(book.facts.values())
+    assert got == (cl.Fact("price", "price = 101.25"), cl.Fact("stale:quotes", "stale:quotes = no data"))
+    assert cl.fact_table(got).splitlines() == ["price price = 101.25", "stale:quotes stale:quotes = no data"]

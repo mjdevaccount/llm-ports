@@ -33,6 +33,8 @@ Kind = Literal["level", "number", "category", "text"]
 STALE_FAMILY = "stale"
 #: The longest text a `text` fact keeps, after whitespace is collapsed.
 TEXT_MAX = 220
+#: The kinds that hold a number.
+_NUMERIC = frozenset({"level", "number"})
 
 
 class Fact(BaseModel):
@@ -185,6 +187,20 @@ class FactBook:
     def rendered(self) -> dict[str, str]:
         """Every fact's rendered text by id: the map `slots.fill` and `slots.problems` read."""
         return {i: f.rendered for i, f in self.facts.items()}
+
+    def names(self) -> dict[str, float]:
+        """The numeric facts by id: the names `derive.recheck(facts=...)` evaluates an op over.
+
+        Returns:
+            Every `level` and `number` fact whose id is a name an op chain can write: no `:`,
+            since an op's text after a colon is a comment (`derive.COMMENT`). A `stale:<source>`
+            marker is never a number, so it is never a name.
+        """
+        return {
+            i: float(f.value)
+            for i, f in self.facts.items()
+            if f.kind in _NUMERIC and isinstance(f.value, float) and i.isidentifier()
+        }
 
 
 __all__ = ["STALE_FAMILY", "TEXT_MAX", "Fact", "FactBook", "Kind"]

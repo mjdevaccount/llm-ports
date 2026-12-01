@@ -589,6 +589,7 @@
   "check",
   "fact_table",
   "flips",
+  "judge_facts",
   "read_cases",
   "split"
  ],
