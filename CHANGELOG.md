@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.49.0] - 2026-12-01
+
 ### Added
 
 - `grounding.claims`: comparative claims over a fact table and its baseline. `Claim(subject,
