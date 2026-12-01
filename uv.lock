@@ -2386,6 +2386,9 @@ river = [
 scoringrules = [
     { name = "scoringrules" },
 ]
+serve = [
+    { name = "fastapi" },
+]
 sklearn = [
     { name = "scikit-learn" },
 ]
@@ -2401,6 +2404,7 @@ venn-abers = [
 dev = [
     { name = "alembic" },
     { name = "claude-agent-sdk" },
+    { name = "fastapi" },
     { name = "genai-prices" },
     { name = "gepa" },
     { name = "honesty-stats" },
@@ -2454,6 +2458,7 @@ types = [
 requires-dist = [
     { name = "alembic", marker = "extra == 'mlflow'", specifier = ">=1.13" },
     { name = "claude-agent-sdk", marker = "extra == 'agent-sdk'", specifier = ">=0.2.189" },
+    { name = "fastapi", marker = "extra == 'serve'", specifier = ">=0.115" },
     { name = "genai-prices", marker = "extra == 'prices'", specifier = ">=0.2.3" },
     { name = "gepa", marker = "extra == 'gepa'", specifier = ">=0.1.4" },
     { name = "httpx", marker = "extra == 'http'", specifier = ">=0.27" },
@@ -2487,12 +2492,13 @@ requires-dist = [
     { name = "tenacity", marker = "extra == 'pydantic-ai'", specifier = ">=9" },
     { name = "venn-abers", marker = "extra == 'venn-abers'", specifier = ">=1.5.4" },
 ]
-provides-extras = ["pydantic-ai", "http", "evals", "prices", "lettucedetect", "langfuse", "otel", "sql", "scoringrules", "sklearn", "venn-abers", "river", "optuna", "forecast", "optuna-dashboard", "gepa", "mlflow", "market", "mcp", "agent-sdk", "all"]
+provides-extras = ["pydantic-ai", "http", "evals", "prices", "lettucedetect", "langfuse", "otel", "sql", "scoringrules", "sklearn", "venn-abers", "river", "optuna", "forecast", "optuna-dashboard", "gepa", "mlflow", "market", "mcp", "agent-sdk", "serve", "all"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "alembic", specifier = ">=1.13" },
     { name = "claude-agent-sdk", specifier = ">=0.2.189" },
+    { name = "fastapi", specifier = ">=0.115" },
     { name = "genai-prices", specifier = ">=0.2.3" },
     { name = "gepa", specifier = ">=0.1.4" },
     { name = "honesty-stats", git = "https://github.com/mjdevaccount/groundwork?subdirectory=packages%2Fhonesty-stats&tag=learn-kit-v0.1.0" },
