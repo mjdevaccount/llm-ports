@@ -1,4 +1,4 @@
-"""The call paths: `generate`, `chat`, `stream` and `grounded` (one call, then prune, render, belt), their hooks, roles, per-call graders, output schemas, retry and skip.
+"""The call paths: `generate`, `chat`, `stream`, `grounded` (one call, then prune, render, belt) and `verified` (re-asked until a check passes), their hooks, roles, per-call graders, output schemas, retry and skip.
 
 Submodules: `consistency` (self-consistency: n seeds, a field-wise vote), `context` (budgets, trimming, the cache plan), `roles`, `models` (what a model can do, who serves it), `providers` (providers by name,
 `build`), `graders`, `schema`, `resilience` (the retry and skip mechanics of a long run), and `tools` (one tool
@@ -25,10 +25,14 @@ from llm_ports.call._grounded import (
     GROUNDED_REASON_MAX,
     GROUNDED_SCORES,
     CallPath,
+    Check,
     Grounded,
     GroundedVerdict,
+    Verified,
+    VerifiedVerdict,
     grounded,
     settle,
+    verified,
 )
 
 __all__ = [
@@ -42,12 +46,15 @@ __all__ = [
     "OUTPUT_TRACE_MAX",
     "AdmitHook",
     "CallPath",
+    "Check",
     "GateProblem",
     "Grounded",
     "GroundedVerdict",
     "Hooks",
     "TraceHook",
     "TurnOptions",
+    "Verified",
+    "VerifiedVerdict",
     "chat",
     "chat_request_for",
     "consistency",
@@ -67,4 +74,5 @@ __all__ = [
     "stream",
     "tools",
     "tracer_trace",
+    "verified",
 ]
