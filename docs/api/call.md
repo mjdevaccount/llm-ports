@@ -8,6 +8,12 @@
     options:
       show_root_heading: false
 
+## `llm_ports.call.consistency`
+
+::: llm_ports.call.consistency
+    options:
+      show_root_heading: false
+
 ## `llm_ports.call.context`
 
 ::: llm_ports.call.context

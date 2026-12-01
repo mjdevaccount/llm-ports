@@ -367,6 +367,7 @@
   "TurnOptions",
   "chat",
   "chat_request_for",
+  "consistency",
   "context",
   "generate",
   "graders",
@@ -381,6 +382,14 @@
   "stream",
   "tools",
   "tracer_trace"
+ ],
+ "llm_ports.call.consistency": [
+  "Consensus",
+  "Merged",
+  "Sampler",
+  "merge",
+  "sample",
+  "self_consistent"
  ],
  "llm_ports.call.context": [
   "Budget",
@@ -418,6 +427,7 @@
   "numbers_from_inputs",
   "prose",
   "schema_complete",
+  "schema_complete_by_pack",
   "score_all",
   "score_one",
   "ungrounded_refusals"
@@ -1077,7 +1087,9 @@
  ],
  "llm_ports.rag": [
   "chunking",
-  "metrics"
+  "fuse",
+  "metrics",
+  "retrieve"
  ],
  "llm_ports.rag.chunking": [
   "CHUNK_CHARS",
@@ -1088,6 +1100,18 @@
   "max_chars_for_chunks",
   "should_ingest"
  ],
+ "llm_ports.rag.fuse": [
+  "DEGENERATE_SPREAD",
+  "Fallback",
+  "RRF_K",
+  "RerankWatch",
+  "Reranking",
+  "WATCH_KEYS",
+  "fuse",
+  "reorder",
+  "rerank",
+  "rrf"
+ ],
  "llm_ports.rag.metrics": [
   "agree_at_k",
   "clears",
@@ -1095,6 +1119,12 @@
   "hit_at_k",
   "mean",
   "reciprocal_rank"
+ ],
+ "llm_ports.rag.retrieve": [
+  "HybridRetriever",
+  "Retrieval",
+  "Store",
+  "chunk_text"
  ],
  "llm_ports.testing": [
   "ContractViolation",
