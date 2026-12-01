@@ -102,5 +102,12 @@ class TestAProviderSettingIsKnownByFamilyNotProvider:
         assert unsupported(_family(module), {key: 1}) == ()
         assert [w.setting for w in unsupported(_family(module), {"openai_logprobs": 1})] == ["openai_logprobs"]
 
+    @pytest.mark.parametrize(
+        ("module", "key"),
+        [("pydantic_ai.models.google_interactions", "google_labels"), ("pydantic_ai.models.mcp_sampling", "mcp_x")],
+    )
+    def test_a_two_word_family_reads_its_first_words_prefix(self, module: str, key: str) -> None:
+        assert unsupported(_family(module), {key: 1}) == ()
+
     def test_an_unknown_top_level_key_still_warns(self) -> None:
         assert [w.setting for w in unsupported(_openai(OpenAIProvider(api_key="k")), {"min_p": 0.1})] == ["min_p"]

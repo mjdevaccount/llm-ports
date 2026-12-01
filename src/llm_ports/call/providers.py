@@ -37,13 +37,11 @@ from typing import Any, Protocol, runtime_checkable
 from llm_ports._headers import HEADER_VALUE_RULE, header_value_ok
 from llm_ports.call.models import ModelInfo, ProviderSpec, TableInvalid
 from llm_ports.call.roles import TierTable
-from llm_ports.observability import EventHook, log_events
+from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import Chat, Embedder, Generator, Limiter, Pricer, Probe, Reranker, TokenCounter, WirePolicy
 
 #: The entry-point group a distribution lists its provider kinds under.
 ENTRY_POINT_GROUP = "llm_ports.providers"
-#: Where events go when `BuildDeps.on_event` is None.
-_log_event = log_events("llm_ports.call")
 
 
 @dataclass(frozen=True, slots=True)
@@ -392,7 +390,7 @@ def build(
                 )
         models = tuple(info for info in table.model_info.values() if info.provider == name)
         built[name] = factory.build(spec, url=url, secret=secret, models=models, deps=deps)
-    (deps.on_event or _log_event)(
+    guarded_events(deps.on_event, "llm_ports.call")(
         logging.INFO,
         "llm_backends_built",
         {

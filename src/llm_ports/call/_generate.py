@@ -67,6 +67,8 @@ from llm_ports.observability import (
     NoopTracer,
     Observation,
     PortObservation,
+    guarded_events,
+    hook_failed,
     llm_feature,
     log_events,
     observe,
@@ -95,8 +97,13 @@ AdmitHook = Callable[[Role], str | None]
 class Hooks:
     """Optional consumer hooks for `generate`.
 
+    No hook can make the call raise: a hook that raises is reported as `llm_hook_failed`
+    (ADR-0036). `admit` is policy, so a raise refuses the call; the others are telemetry, so a
+    raise leaves the result as it was.
+
     Attributes:
-        admit: Runs before any trace opens; a returned reason makes the outcome `gated`.
+        admit: Runs before any trace opens; a returned reason makes the outcome `gated`, and so
+            does a raise (reason `admit hook raised: ...`).
         trace: Opens the call's observation; without one, a sink-less tracer is used.
         graders: The grader table by name; None means `call.graders.GRADERS`.
         on_scores: Awaited with the role and its scores whenever a reply was graded, a reply a
@@ -236,6 +243,55 @@ def _event(h: Hooks, level: int, event: str, **fields: Any) -> None:
     (h.on_event or _log_event)(level, event, fields)
 
 
+def _guarded(h: Hooks) -> Hooks:
+    """`h` with its event hook guarded: a raising `on_event` is reported, never raised (ADR-0036)."""
+    return replace(h, on_event=guarded_events(h.on_event, "llm_ports.call"))
+
+
+def _admit(h: Hooks, role: Role) -> str | None:
+    """The admit hook's refusal reason, or None to admit; a hook that raises refuses (ADR-0036)."""
+    if h.admit is None:
+        return None
+    try:
+        return h.admit(role)
+    except Exception as exc:
+        hook_failed(h.on_event or _log_event, "admit", exc)
+        return f"admit hook raised: {type(exc).__name__}: {exc}"
+
+
+def _generator_for(h: Hooks, role: Role, default: Generator) -> Generator | Generated[Any]:
+    """The tier's `Generator`, or an `internal` failure when `generator_for` raised (ADR-0036).
+
+    Nothing is sent for that tier; the route settles the failure like any other tier's.
+    """
+    if h.generator_for is None:
+        return default
+    try:
+        return h.generator_for(role.tier)
+    except Exception as exc:
+        hook_failed(h.on_event or _log_event, "generator_for", exc)
+        reason = f"generator_for raised for tier {role.tier!r}: {type(exc).__name__}: {exc}"
+        got = ports.failure("internal", reason=reason[:REASON_MAX])
+        return Generated(
+            value=None,
+            outcome=got.outcome,
+            model=role.resolved_model,
+            reason=got.reason,
+            answered=ports.Answered(requested=role.resolved_model),
+            failure=got,
+        )
+
+
+async def _offer_scores(h: Hooks, role: Role, scores: tuple[CallScore, ...]) -> None:
+    """Await `on_scores`; a hook that raises is reported, never raised (ADR-0036)."""
+    if h.on_scores is None:
+        return
+    try:
+        await h.on_scores(role, scores)
+    except Exception as exc:
+        hook_failed(h.on_event or _log_event, "on_scores", exc)
+
+
 def _grade(role: Role, prompt: str, res: Generated[Any], obs: Observation, h: Hooks) -> Generated[Any]:
     """Score an `ok` reply with the role's graders and write each score on its observation.
 
@@ -244,7 +300,10 @@ def _grade(role: Role, prompt: str, res: Generated[Any], obs: Observation, h: Ho
     """
     scores = score_all(role, prompt, res.value, h.graders)
     for s in scores:
-        obs.score(name=f"{role.name}.{s.name}", value=s.value, comment=s.reason or None)
+        try:  # a consumer's `Observation` may break its never-raise contract; the reply survives it
+            obs.score(name=f"{role.name}.{s.name}", value=s.value, comment=s.reason or None)
+        except Exception as exc:
+            hook_failed(h.on_event or _log_event, "score", exc)
     failed = [s.name for s in scores if not s.passed]
     if failed:
         _event(
@@ -312,7 +371,7 @@ def _stamped[T](role: Role, res: Generated[T]) -> Generated[T]:
 
 def _gated(role: Role, req: GenRequest, h: Hooks) -> Generated[Any] | None:
     """Return the `gated` result when the admit hook refuses the call, else None."""
-    refused = h.admit(role) if h.admit is not None else None
+    refused = _admit(h, role)
     if refused is None:
         return None
     return Generated(
@@ -431,11 +490,14 @@ def _observed[T](
 
 
 async def _report(role: Role, prompt: str, res: Generated[Any], h: Hooks) -> None:
-    """Hand the scores, and an `ok` reply, to the consumer's hooks."""
-    if res.stamp.get("scores") and h.on_scores is not None:
-        await h.on_scores(role, res.stamp["scores"])
+    """Hand the scores, and an `ok` reply, to the consumer's hooks; a hook that raises is reported, never raised."""
+    if res.stamp.get("scores"):
+        await _offer_scores(h, role, res.stamp["scores"])
     if res.outcome == "ok" and h.on_ok is not None:
-        h.on_ok(role, prompt, res)
+        try:
+            h.on_ok(role, prompt, res)
+        except Exception as exc:
+            hook_failed(h.on_event or _log_event, "on_ok", exc)
 
 
 async def generate[T](
@@ -471,7 +533,7 @@ async def generate[T](
         RuntimeError: Only when a trace hook swallowed a generator exception, leaving no result.
         asyncio.CancelledError: The caller cancelled the call.
     """
-    h = hooks or Hooks()
+    h = _guarded(hooks or Hooks())
     seen = graders_for_inputs(tuple(role.graders), has_images=bool(images), has_web=web)
     dropped = tuple(g for g in role.gates if g not in seen)
     if seen != tuple(role.graders):
@@ -492,11 +554,14 @@ async def generate[T](
                 req = replace(req, deadline=clocks)
                 req, pre, res = await prepared(tier_role, req, counter, h.on_event or _log_event)
                 if res is None:
-                    gen = h.generator_for(tier_role.tier) if h.generator_for is not None else generator
-                    res = await _one(
-                        tier_role, req, prompt, output, gen, h, validate, retry_message, metadata, web, dropped
-                    )
-                    res = finished(res, pre, h.on_event or _log_event, tier_role.name)
+                    gen = _generator_for(h, tier_role, generator)
+                    if isinstance(gen, Generated):  # the consumer's lookup raised: this tier is a request fault
+                        res = gen
+                    else:
+                        res = await _one(
+                            tier_role, req, prompt, output, gen, h, validate, retry_message, metadata, web, dropped
+                        )
+                        res = finished(res, pre, h.on_event or _log_event, tier_role.name)
                 if not route.settle(tier_role, res):
                     break
                 if res.stamp.get("scores"):
@@ -521,10 +586,9 @@ async def _finish(
     The last tier of a chain is the route's result and is reported once, by `_report`.
     """
     last = route.result.stamp.get("scores") if route.result is not None else None
-    if h.on_scores is not None:
-        for tier_role, scores in passed_on:
-            if scores is not last:
-                await h.on_scores(tier_role, scores)
+    for tier_role, scores in passed_on:
+        if scores is not last:
+            await _offer_scores(h, tier_role, scores)
     res = route.result if route.result is not None else timed_out(role, route)
     res = _stamped(role, res)
     if dropped:

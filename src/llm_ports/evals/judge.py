@@ -36,7 +36,7 @@ from typing import Any
 
 from llm_ports.call.roles import Role
 from llm_ports.grounding import numbers
-from llm_ports.observability import EventHook, log_events
+from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import Generated, JudgeVerdict
 from llm_ports.ports.outcomes import REASON_MAX
 from llm_ports.prompts import sha
@@ -301,7 +301,7 @@ class JudgeLane:
 
     def __init__(self, *, name: str = "llm_judge", on_event: EventHook | None = None) -> None:
         self._name = name
-        self._emit: EventHook = on_event if on_event is not None else log_events("llm_ports.evals.judge")
+        self._emit: EventHook = guarded_events(on_event, "llm_ports.evals.judge")
         self._tasks: set[asyncio.Task[Any]] = set()
 
     def start(

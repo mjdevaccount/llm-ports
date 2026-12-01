@@ -41,7 +41,7 @@ from llm_ports.adapters.pydantic_ai._result import (
     usage_of,
 )
 from llm_ports.adapters.pydantic_ai._schema import framework_output
-from llm_ports.observability import EventHook, log_events
+from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import (
     Answered,
     CallWarning,
@@ -149,7 +149,7 @@ class AdapterCore[R]:
         self._pricer = pricer
         self._gateway = gateway
         self._extra = tuple(extra)
-        self._emit: EventHook = on_event or log_events("llm_ports.adapters.pydantic_ai")
+        self._emit: EventHook = guarded_events(on_event, "llm_ports.adapters.pydantic_ai")
         self._policy = policy if policy is not None else WirePolicy.default()
         self._limiter = limiter
         self._in_flight = 0

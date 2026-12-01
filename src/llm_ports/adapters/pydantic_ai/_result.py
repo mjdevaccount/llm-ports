@@ -247,7 +247,8 @@ def unsupported(model: Model, settings: Mapping[str, Any]) -> tuple[CallWarning,
       dropped before the wire. The warning names the known spelling when there is one, else
       `extra_body`, which is sent to the server as given. A key prefixed with a model family the
       call may reach (`openai_logprobs` on any OpenAI-compatible model, whatever its provider) is a
-      provider setting and is known (`families`).
+      provider setting and is known (`families`); a two-word family also reads its first word's
+      prefix (`google_interactions` reads `google_labels`).
 
     Rationale: ADR-0037.
     """
@@ -255,7 +256,7 @@ def unsupported(model: Model, settings: Mapping[str, Any]) -> tuple[CallWarning,
     declared = getattr(inner, "_unsupported_settings", None)
     ignored = declared() if callable(declared) else inner.unsupported_settings
     name = getattr(inner, "model_name", "") or type(inner).__name__
-    prefixes = tuple(f"{f}_" for f in sorted(families(model)))
+    prefixes = tuple(sorted({f"{p}_" for f in families(model) for p in (f, f.split("_")[0])}))
     out: list[CallWarning] = []
     for s in sorted(settings):
         if s in ignored:

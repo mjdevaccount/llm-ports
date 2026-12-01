@@ -49,7 +49,7 @@ from llm_ports._extras import extra
 from llm_ports.adapters._classify import Classifier, WireFacts, classify_core
 from llm_ports.call.models import translate_settings
 from llm_ports.call.roles import Role
-from llm_ports.observability import EventHook, log_events
+from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import JudgeVerdict, WirePolicy
 from llm_ports.ports.outcomes import exception_chain
 
@@ -186,7 +186,7 @@ class PydanticEvalsJudge:
         self._policy = policy if policy is not None else WirePolicy.default()
         self._deadline_s = deadline_s
         self._extra = tuple(extra)
-        self._emit: EventHook = on_event or log_events("llm_ports.adapters.pydantic_evals")
+        self._emit: EventHook = guarded_events(on_event, "llm_ports.adapters.pydantic_evals")
 
     @property
     def model_name(self) -> str:

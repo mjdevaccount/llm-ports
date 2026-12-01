@@ -7,13 +7,29 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `observability.guarded_events(hook, logger)`, `observability.hook_failed(emit, hook, exc)` and
+  the event name `observability.HOOK_FAILED` (`llm_hook_failed`): the one guard for consumer
+  callbacks (ADR-0036).
+
 ### Fixed
 
+- **A consumer callback that raises no longer breaks the call (ADR-0036).** A raising `on_event`
+  (on `Hooks`, any adapter, the tee, evals and market components), `Hooks.on_ok`,
+  `Hooks.on_scores` or a generation's `score` is reported as `llm_hook_failed` and the result is
+  returned; before, `generate` raised after a paid-for reply, and a chat stream whose hook raised
+  at the deadline never yielded `Finished`. A raising `Hooks.admit` refuses the call as `gated`
+  (`admit hook raised: ...`). A raising `Hooks.generator_for` ends that tier as an `internal`
+  failure with nothing sent, where `generate` raised after the first tier's paid call. A tracer
+  that raises on open gets a `NoopGeneration`, reported as `llm_hook_failed` on the logger
+  `llm_ports.observability`; a raising tee hook no longer stops later sinks;
+  `OtelGeneration.end` always ends its span.
 - **A sampler setting the adapter never sends is a warning, not a silent drop (ADR-0037).** A
   top-level key outside pydantic-ai's `ModelSettings` and not prefixed with a model family the
   call may reach (read from the model class, so `openai_*` stays known on any OpenAI-compatible
-  provider) (`min_p`, `repeat_penalty`, `typical_p`, `stop`) was dropped before the wire with no word. It is
-  now a `CallWarning(kind="unsupported")` that names the known spelling (`stop` →
+  provider) (`min_p`, `repeat_penalty`, `typical_p`, `stop`) was dropped before the wire with no
+  word. It is now a `CallWarning(kind="unsupported")` that names the known spelling (`stop` →
   `stop_sequences`, `max_completion_tokens` → `max_tokens`) or `extra_body`, which is sent as
   given. Expect new warnings on roles that set such keys at top level.
 - **The 5 s connect bound survives a per-call timeout (ADR-0037).** The pydantic-ai adapter set
@@ -22,6 +38,25 @@ All notable changes to this project are documented here. The format is based on
   `httpx.Timeout(attempt, connect=min(5, attempt))` for the `openai` and `anthropic` model
   families; any other model (Google's GenerateContent and Mistral refuse the object) is sent the
   attempt's bound in seconds, as before. A request's own `timeout` is kept as given.
+
+## [1.41.0] - 2026-11-30
+
+### Added
+
+- **`ports.measured_tokens(res)`, `ports.strict_sum(a, b)`, `ports.not_the_input(res)`**: the two
+  questions a batch producer asks of every `Generated`. `measured_tokens` is `(input, output)` only
+  when every request reported usage, else `(None, None)`, so a reply with no usage block is never
+  booked as a free call. `strict_sum` adds counts across calls and stays None once any part is
+  unknown (`Usage.__add__` sums the requests of one call and is unchanged). `not_the_input` is True
+  for `gated`, `unavailable` and a `failure.kind == "internal"`: an outcome that says nothing about
+  the item sent, which a batch defers uncharged (`NOT_THE_INPUT_OUTCOMES`).
+- **`observability.InFlight`**: a registry of the calls running right now, `track(**labels)` around
+  a call and `snapshot()` for a status page (labels plus `elapsed_s`). It is not a sink, so it works
+  with every tracer off; an exception or a cancel removes the entry.
+- **`observability.TurnClock`**: a streamed turn's caller-side timing. `seen(now)` marks the first
+  delivered event (`first_event_s`), and `meta(held)` adds it and `cache_hit_share`
+  (`usage_cache_read / usage_input`, None when either is unmeasured) to the metadata a trace hook
+  writes as the generation ends.
 
 ## [1.40.0] - 2026-11-30
 
