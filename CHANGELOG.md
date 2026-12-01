@@ -9,6 +9,18 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- **`rag.fuse` and `rag.retrieve.HybridRetriever`: rank fusion and a reference `Retriever`.**
+  `rrf` and `fuse` fuse ranked legs by reciprocal rank (k=60, ties in first-seen order, a repeat
+  inside a leg counted once). `rerank` reorders a pool wider than k through the `Reranker` port and
+  keeps the incoming order, cut to k, on any failure (a non-ok reply, a raising reranker, a reply
+  of the wrong length: `failed`) and on a reply whose scores span less than `DEGENERATE_SPREAD`
+  (`degenerate`: a broken model, read from the spread so raw logits and 0..1 scores both hold);
+  `reorder` is the pure decision. `RerankWatch` counts every rerank by ending and reports a failure
+  streak once (`rag_rerank_fallback`, then `rag_rerank_recovered`) and every degenerate reply
+  (`rag_rerank_degenerate`). `HybridRetriever(embedder, store, reranker)` embeds the query, asks
+  the consumer's store for its legs at pool width, fuses and reranks; a failed embedding sends the
+  store no vector so a keyword leg still answers (`rag_embed_fallback`). `retrieve` returns the
+  chunks with each stage's ending (`Retrieval`); `search` is the port. Assessment section 3, item 6.
 - `docs/design/ASSESSMENT-2026-11.md`: a functional assessment of the library at 1.37.0. Ranked
   defects and gaps with their evidence, what retrieval offers for citations and what it does not,
   the proposed single grounded-generation path, and the plan. No code changed.
