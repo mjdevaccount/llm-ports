@@ -163,17 +163,20 @@ class OtelGeneration:
         if self._ended:
             return
         self._ended = True
-        with contextlib.suppress(Exception):  # telemetry never breaks the call
-            attrs = _end_attributes(usage, usage_v2, cost, finish, answered, metadata)
-            error = _error_type(level, failure)
-            if error is not None:
-                attrs[semconv.ERROR_TYPE] = error
-            self._span.set_attributes(attrs)
-            if error is not None:
-                why = status_message or (failure.reason if failure is not None else None) or error
-                self._span.set_status(Status(StatusCode.ERROR, why[:_STATUS_MAX]))
-            self._record(attrs, error)
-            self._span.end()
+        try:
+            with contextlib.suppress(Exception):  # telemetry never breaks the call
+                attrs = _end_attributes(usage, usage_v2, cost, finish, answered, metadata)
+                error = _error_type(level, failure)
+                if error is not None:
+                    attrs[semconv.ERROR_TYPE] = error
+                self._span.set_attributes(attrs)
+                if error is not None:
+                    why = status_message or (failure.reason if failure is not None else None) or error
+                    self._span.set_status(Status(StatusCode.ERROR, why[:_STATUS_MAX]))
+                self._record(attrs, error)
+        finally:  # an earlier failure must not leave the span open for good
+            with contextlib.suppress(Exception):
+                self._span.end()
 
     def tool(self, *, name: str, call_id: str, duration_s: float, is_error: bool) -> None:
         """Write one tool execution as an INTERNAL child span `execute_tool {name}`; never raises."""

@@ -186,3 +186,21 @@ async def test_a_tee_of_otel_and_a_recorder_both_see_one_cancelled_call(rig: _Ri
     assert rig.span().attributes[semconv.ERROR_TYPE] == "cancelled"
     assert rig.span().attributes[semconv.CONVERSATION_ID] == "s"
     assert rec.generations[0].ends == 1
+
+
+def test_the_span_ends_even_when_its_attributes_fail() -> None:
+    """ADR-0036: a failure before `end` no longer leaves the span open for good."""
+    from llm_ports.adapters._otel_tracer import OtelGeneration
+
+    class Span:
+        ended = False
+
+        def set_attributes(self, _a: Any) -> None:
+            raise RuntimeError("exporter bug")
+
+        def end(self) -> None:
+            self.ended = True
+
+    span = Span()
+    OtelGeneration(span, None, {}, lambda: 0.0, tracer=object()).end(output="o")
+    assert span.ended

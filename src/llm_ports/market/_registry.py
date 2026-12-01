@@ -28,13 +28,10 @@ from collections.abc import Callable, Collection, Iterable, Iterator, MutableMap
 from typing import TypeVar
 
 from llm_ports.market._spec import SILENCE_CLOCKS, ActionSpec, Handler, StaleFn, refusal
-from llm_ports.observability import EventHook, log_events
+from llm_ports.observability import EventHook, guarded_events
 
 H = TypeVar("H", bound=Handler)
 Key = tuple[str, str]
-
-#: Where events go when no `on_event` hook is given.
-_log_event = log_events("llm_ports.market")
 
 
 class DuplicateAction(ValueError):
@@ -64,7 +61,7 @@ class ActionRegistry(MutableMapping[Key, ActionSpec]):
     ) -> None:
         self.name: str = name
         self._clocks = clocks
-        self._emit = on_event or _log_event
+        self._emit = guarded_events(on_event, "llm_ports.market")
         self._sources = None if sources is None else frozenset(sources)
         self._items: dict[Key, ActionSpec] = {}
         self._origin: dict[Key, str] = {}

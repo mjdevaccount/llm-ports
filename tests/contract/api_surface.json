@@ -905,6 +905,7 @@
  "llm_ports.observability": [
   "ELAPSED_DIGITS",
   "EventHook",
+  "HOOK_FAILED",
   "InFlight",
   "LIVE_SOURCE",
   "NoopGeneration",
@@ -919,6 +920,8 @@
   "UNMEASURED_KEY",
   "current_feature",
   "current_source",
+  "guarded_events",
+  "hook_failed",
   "llm_feature",
   "llm_source",
   "log_events",

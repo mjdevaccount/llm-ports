@@ -57,7 +57,7 @@ from llm_ports.adapters.pydantic_ai._capture import capture, record_response
 from llm_ports.adapters.pydantic_ai._classify import classify_failure
 from llm_ports.adapters.pydantic_ai._result import gateway_cost, gateway_deployment, price
 from llm_ports.call.resilience import RetryPolicy
-from llm_ports.observability import EventHook, log_events
+from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import (
     Answered,
     Embedded,
@@ -197,7 +197,7 @@ class PydanticAIEmbedder:
         self._policy = policy if policy is not None else (retry.wire() if retry is not None else WirePolicy.none())
         self._pricer = pricer
         self._gateway = gateway
-        self._emit: EventHook = on_event or log_events("llm_ports.adapters.pydantic_ai")
+        self._emit: EventHook = guarded_events(on_event, "llm_ports.adapters.pydantic_ai")
 
     @property
     def stamp(self) -> str:
