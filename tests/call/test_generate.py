@@ -504,6 +504,16 @@ async def test_no_trace_hook_observes_into_the_one_null_sink() -> None:
     assert isinstance(res.stamp["generation"]._gen, NoopGeneration)
 
 
+async def test_a_figure_in_the_system_text_is_an_input_to_the_number_grader() -> None:
+    """ADR-0038: the grader reads the call's whole text input, as the law the judge reads says."""
+    gen = StubGenerator({"summary": "the cap is 742 and eleven slots remain"})
+    res = await call.generate(GRADED, prompt="say it", system="Cap: 742. Slots left: eleven.", generator=gen)
+    scores = {s.name: s for s in res.stamp["scores"]}
+    assert scores["numbers_from_inputs"].passed, scores["numbers_from_inputs"].reason
+    alone = await call.generate(GRADED, prompt="say it", generator=StubGenerator({"summary": "the cap is 742"}))
+    assert not {s.name: s for s in alone.stamp["scores"]}["numbers_from_inputs"].passed, "no input, no license"
+
+
 # -- a consumer hook that raises never breaks the call (ADR-0036) -------------------------------
 
 HOOKED = Role("test.hooked", tier="local", max_tokens=50)

@@ -40,6 +40,13 @@ NUMBER_WORDS = re.compile(
     re.IGNORECASE,
 )
 
+#: The number words an input shows: bounded by letters, not by `\b`, so a word glued to a digit
+#: ("0million") is shown and one inside another word ("content", "Biten") is not.
+_SHOWN_WORDS = re.compile(
+    r"(?<![^\W\d_])(?:" + NUMBER_WORDS.pattern.removeprefix(r"\b(?:").removesuffix(r")\b") + r")(?![^\W\d_])",
+    re.IGNORECASE,
+)
+
 #: A digit run as a model may read it: `25bp`, `14:00`, `3.1%` and `5,000` are each one match, so
 #: masking a clock or a percentage leaves no half a number behind.
 DIGITS = re.compile(r"\d(?:[\d%:]|[.,]\d)*")
@@ -340,9 +347,11 @@ def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = 
     Args:
         text: The text to check; None reads as empty.
         allowed: Licensed digit runs, already canonical (see `digits`).
-        words_ok: A lower-cased substring haystack for spelled numbers. Join several inputs on a
-            newline: a number word holds no whitespace, so a join never glues two halves into one.
-            An input that shows `%` also licenses "percent".
+        words_ok: The input text that licenses spelled numbers, as whole number words: "ten" is
+            licensed by "ten", never by "content"; a tail fragment ("illion") by a whole word
+            that ends in it ("million"). Join several inputs on a newline: a number word holds
+            no whitespace, so a join never glues two halves into one. An input that shows `%`
+            also licenses "percent".
         rerender: Also license a digit run that shows one allowed value again, coarser
             (`rerenders`): for free prose over raw inputs, where a model rounds what it reads.
             Off by default: a belt over values code printed compares them as printed.
@@ -351,7 +360,7 @@ def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = 
         The unlicensed figures in order of appearance, digit runs first, repeats kept. Empty when
         every number is licensed.
 
-    Rationale: ADR-0003, ADR-0027.
+    Rationale: ADR-0003, ADR-0027, ADR-0038.
     """
     body = text or ""
     ok = (words_ok or "").lower()
@@ -389,12 +398,22 @@ def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = 
             refused.append((end, end + scale.end()))
         else:
             out.append(canon(run) + scale.group())
+    shown = {w.group().lower() for w in _SHOWN_WORDS.finditer(ok)}
     tail = []
     for w in NUMBER_WORDS.finditer(body):
         word = w.group().lower()
-        if not _inside(marked, w.start()) and (word not in ok or _inside(refused, w.start())):
+        if not _inside(marked, w.start()) and (not _word_shown(word, shown) or _inside(refused, w.start())):
             tail.append(word)
     return out + tail
+
+
+def _word_shown(word: str, shown: set[str]) -> bool:
+    """True when an input shows `word` as a whole number word, or a whole word it is the tail of.
+
+    Whole words only: "ten" is not licensed by "content". A tail fragment (`illion`, `ighty`) is
+    licensed by a shown word that ends in it ("million", "eighty"), as a substring match did.
+    """
+    return word in shown or any(s.endswith(word) for s in shown)
 
 
 def uncited(claim: str, spans: Iterable[tuple[str, str]]) -> list[str]:

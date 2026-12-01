@@ -54,6 +54,7 @@ from llm_ports.call._generate import (
 )
 from llm_ports.call._preflight import Preflight, optimistic, preflight
 from llm_ports.call.context import cache_plan
+from llm_ports.call.graders import _graded_input
 from llm_ports.call.models import Capability, missing, needs
 from llm_ports.call.roles import Role
 from llm_ports.observability import PortObservation, llm_feature
@@ -289,7 +290,8 @@ async def stream[T](
                     res = _refusal(req, ports.failure("internal", reason="the Chat stream ended without Finished"))
                 res = _merged(res, pre, warns)
                 # graded, never gated: a tool loop and a token stream have no single reply to refuse
-                res = _settled(role, prompt, res, obs, h, {"steps": res.steps, **_tool_meta(done)}, gate=False)
+                graded = _graded_input(system, prompt)
+                res = _settled(role, graded, res, obs, h, {"steps": res.steps, **_tool_meta(done)}, gate=False)
                 _raise_unless_ok(res)
         except _NotOk:
             _call_failed(h, role, res)
