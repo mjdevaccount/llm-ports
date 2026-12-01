@@ -11,6 +11,8 @@ that scheduler share; the scheduler, its backlog and its store are the consumer'
   and refuses as `gate_unread` until the consumer's boot has read the gates once.
 - `SpendBook`, `judge_spend`: a per-category USD cap judged against the usage ledger
   (`ports.UsageLedger`) to a named `SpendVerdict`; unknown spend refuses, never reads as zero.
+- `capacity` (a submodule): one `Capacity` reading of the model server, the pure `classify`
+  ladder to a per-role `Admission`, and the `CapacityOracle` Protocol a consumer implements.
 - `ActionMirror`, `sync_all`: the consumer's store copy of the registry, which an operator tunes.
 - `PrunableMirror`, `prune_mirror`: retire the mirror rows of actions the code no longer declares.
 - Packs: a distribution exposes its actions under the `ENTRY_POINT_GROUP` entry-point group, and

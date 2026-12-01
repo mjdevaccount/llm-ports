@@ -990,6 +990,21 @@
   "refusal",
   "sync_all"
  ],
+ "llm_ports.market.capacity": [
+  "Admission",
+  "CODES",
+  "Capacity",
+  "CapacityOracle",
+  "Code",
+  "REASONS",
+  "State",
+  "Status",
+  "Telemetry",
+  "TransitionLog",
+  "capacity_from",
+  "classify",
+  "observe"
+ ],
  "llm_ports.observability": [
   "ELAPSED_DIGITS",
   "EventHook",

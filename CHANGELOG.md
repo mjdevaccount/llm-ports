@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.54.0] - 2026-12-01
+
 ### Added
 
 - `call.context.SessionHistory`, `sanitize_history`, `replay_block`, `HistoryBounds`: conversation history a
@@ -15,6 +17,16 @@ All notable changes to this project are documented here. The format is based on
 - `call.tools.ApprovalStore`: a single-use, time-limited, size-bounded store for a tool
   proposal awaiting a person, with `approval_staged` / `approval_missing` events carrying a token
   prefix only (ADR-0046).
+
+## [1.53.0] - 2026-12-01
+
+### Added
+
+- `market.capacity`: `Capacity`, `Admission`, the `CapacityOracle` Protocol, the pure `classify`
+  ladder (work switch, dark telemetry, server down, gateway, busy; a `local_only` role skips the
+  gateway rungs and has no cloud lane), `observe`, `capacity_from` over `ports.Health` (`unknown`
+  is dark, never down) and `TransitionLog`. Reason wording is the consumer's (`reasons=`)
+  (ADR-0045).
 
 ## [1.52.0] - 2026-12-01
 
