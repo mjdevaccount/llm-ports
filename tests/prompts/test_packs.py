@@ -66,12 +66,20 @@ def test_stamp_names_pack_version_and_sha() -> None:
         (MANIFEST.replace("prompt: prompt.j2", "other: prompt.j2"), "primary template"),
         (MANIFEST.replace("prompt.j2", "../x.j2"), "INSIDE the pack"),
         (MANIFEST + "graders: [pkg.mod:G]\n", "golden"),
+        (MANIFEST + "nullable: ['items[0].stop']\n", "index-free output path"),
+        (MANIFEST + "nullable: [a, a]\n", "one path twice"),
     ],
-    ids=["extra", "id", "semver", "primary", "path", "golden"],
+    ids=["extra", "id", "semver", "primary", "path", "golden", "nullable-index", "nullable-dup"],
 )
 def test_the_manifest_is_strict(manifest: str, msg: str) -> None:
     with pytest.raises(ValidationError, match=msg):
         PackManifest.model_validate(yaml.safe_load(manifest))
+
+
+def test_nullable_names_index_free_output_paths() -> None:
+    m = PackManifest.model_validate(yaml.safe_load(MANIFEST + "nullable: [note, 'items[].stop', '[].a.b']\n"))
+    assert m.nullable == ["note", "items[].stop", "[].a.b"]
+    assert PackManifest.model_validate(yaml.safe_load(MANIFEST)).nullable == [], "none declared by default"
 
 
 def test_an_evaluable_pack_names_graders_and_golden() -> None:

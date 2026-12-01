@@ -16,13 +16,15 @@ Built-in graders, for structured outputs (a dict or pydantic value under a gramm
   field fails. A dict value has no annotations to read, so every None in it is unanswered, unless
   the caller declares the answer paths: `schema_complete(..., model=Out)` reads them off a model,
   `nullable={"items[].stop"}` names them, and `partial(schema_complete, nullable=...)` binds them
-  into a table entry. `nullish=True` also counts an abstention spelled as text (`NULLISH`: "N/A",
+  into a table entry, and `schema_complete_by_pack` reads them per call off the role's prompt
+  pack (the manifest's `nullable`). `nullish=True` also counts an abstention spelled as text (`NULLISH`: "N/A",
   "none", "tbd", ...) as unanswered: a grammar admits the string where the schema meant null.
 - `numbers_from_inputs`: figures in the reply's prose that no part of the prompt rendered, digit
   runs by value and spelled numbers alike (`numbers.loose`): the number law, per call. A figure
   that shows one prompt value again, coarser (rounded, in millions, as a percentage), is that
   value (`numbers.rerenders`).
-- `echo`: the share of the reply's sentences copied verbatim from the prompt.
+- `echo`: the share of the reply's sentences copied verbatim from the prompt. A URL is a
+  citation, not prose: the reply's URLs are blanked before its sentences are split.
 - `cites_url`: the distinct http(s) URLs the reply carries, in any string field. A web-fetching
   tier's reply that cites nothing cannot be checked against its pages. Web calls only.
 - `no_refusal`: the stock phrases of an ungrounded refusal ("I don't have real-time access", "as of
@@ -267,6 +269,37 @@ def schema_complete(
     return CallScore("schema_complete", share, not empty, f"empty: {empty[:4]}" if empty else "")
 
 
+def schema_complete_by_pack(nullable_of: Callable[[str], Iterable[str]]) -> CallGrader:
+    """Return `schema_complete` whose answer paths are read per call off the role's prompt pack.
+
+    A dict reply has no annotations to read, so a field the prompt makes nullable by meaning ("else
+    null") fails every honest null under the built-in entry. The pack states those paths
+    (`prompts.PackManifest.nullable`); this grader looks them up by `role.pack` on each call.
+
+    Args:
+        nullable_of: Pack id to the index-free paths where a None is an answer, e.g.
+            `lambda pid: load(pid, root).manifest.nullable`. Called only for a dict reply on a role
+            that names a pack.
+
+    Returns:
+        A `CallGrader` for a table entry: `{**GRADERS, "schema_complete": schema_complete_by_pack(f)}`.
+
+    Invariants:
+        - A role with no pack, a non-dict reply, or a pack that declares no path scores exactly as
+          the built-in entry (a pydantic value still reads its own annotations).
+        - A lookup that raises becomes a `CRASHED` score through `score_one`, never a quiet fallback
+          to the stricter read.
+    """
+
+    def grader(prompt: str, value: Any, role: Role) -> CallScore:
+        exempt = frozenset(nullable_of(role.pack)) if role.pack and isinstance(value, Mapping) else frozenset()
+        if not exempt:
+            return schema_complete(prompt, value, role)
+        return schema_complete(prompt, value, role, nullable=exempt)
+
+    return grader
+
+
 def numbers_from_inputs(prompt: str, value: Any, _role: Role) -> CallScore:
     """Count the distinct figures in the reply's prose that the prompt did not render.
 
@@ -294,9 +327,15 @@ def echo(prompt: str, value: Any, _role: Role) -> CallScore:
 
     The compare ignores case and whitespace, and a sentence shorter than `ECHO_MIN_CHARS` is not
     counted; a reply with no counted sentence passes at 0. Fails at or above `ECHO_MAX_SHARE`.
+
+    Invariants:
+        - Every http(s) URL in the reply (the spelling `cites_url` counts) is blanked before the
+          sentences are split. Split on `.`, a URL reads as sentence fragments, so a reply that
+          keeps the source links its prompt handed it scored as copying the prompt. Prose around a
+          URL is still read, and a reply with no URL scores exactly as before.
     """
     hay = _WS.sub(" ", prompt).lower()
-    sents = [s for p in prose(value) for s in _sentences(p)]
+    sents = [s for p in prose(value) for s in _sentences(_URL.sub(" ", p))]
     if not sents:
         return CallScore("echo", 0.0, True)
     copied = [s for s in sents if s in hay]
@@ -461,6 +500,7 @@ __all__ = [
     "numbers_from_inputs",
     "prose",
     "schema_complete",
+    "schema_complete_by_pack",
     "score_all",
     "score_one",
     "ungrounded_refusals",
