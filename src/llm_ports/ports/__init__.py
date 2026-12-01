@@ -33,6 +33,7 @@ from llm_ports.ports._failure import (
     failure,
 )
 from llm_ports.ports._health import Health, HealthState, Probe
+from llm_ports.ports._ledger import DaySpend, LastCall, NameUsage, UsageLedger
 from llm_ports.ports._protocols import (
     Chat,
     Citer,
@@ -109,6 +110,7 @@ __all__ = [
     "CostSource",
     "CountMethod",
     "Counted",
+    "DaySpend",
     "Deadline",
     "EmbedInput",
     "Embedded",
@@ -133,8 +135,10 @@ __all__ = [
     "JsonOutput",
     "Judge",
     "JudgeVerdict",
+    "LastCall",
     "Limiter",
     "Message",
+    "NameUsage",
     "Outcome",
     "Part",
     "PartKind",
@@ -163,6 +167,7 @@ __all__ = [
     "Tracer",
     "UnifiedFinish",
     "Usage",
+    "UsageLedger",
     "Validator",
     "WarningKind",
     "WirePolicy",

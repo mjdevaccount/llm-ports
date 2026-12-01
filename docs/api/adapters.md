@@ -62,6 +62,12 @@
     options:
       show_root_heading: false
 
+## `llm_ports.adapters.langfuse.ledger`
+
+::: llm_ports.adapters.langfuse.ledger
+    options:
+      show_root_heading: false
+
 ## `llm_ports.adapters.langfuse.labels`
 
 ::: llm_ports.adapters.langfuse.labels
