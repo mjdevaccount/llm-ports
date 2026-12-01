@@ -454,3 +454,11 @@ class TestSchemaCompleteByPack:
         table = {**cg.GRADERS, "schema_complete": cg.schema_complete_by_pack(boom)}
         s = cg.score_one("schema_complete", "", {"a": None}, self.PACKED, table)
         assert s.value == cg.CRASHED and not s.passed and "KeyError" in s.reason
+
+
+def test_the_board_grades_the_system_text_as_the_live_call_does() -> None:
+    """ADR-0038: a golden row's system text is an input, so the board and the live call agree."""
+    board = cg.board_graders(Role("test.board", tier="local", max_tokens=5, graders=("numbers_from_inputs",)))
+    row = {"prompt": "say it", "value": "the cap is 742"}
+    assert board["numbers_from_inputs"]({**row, "system": "Cap: 742."}) == (True, "")
+    assert not board["numbers_from_inputs"](row)[0]

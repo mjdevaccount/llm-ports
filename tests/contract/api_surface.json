@@ -747,12 +747,15 @@
   "walk_forward"
  ],
  "llm_ports.grounding": [
+  "Fact",
+  "FactBook",
   "NumberLawGrounder",
   "Problem",
   "RETRY_PREFIX",
   "allowed_numbers",
   "belt",
   "describe",
+  "facts",
   "loose",
   "numbers",
   "retry_message",
@@ -768,6 +771,13 @@
   "Verdict",
   "evaluate",
   "recheck"
+ ],
+ "llm_ports.grounding.facts": [
+  "Fact",
+  "FactBook",
+  "Kind",
+  "STALE_FAMILY",
+  "TEXT_MAX"
  ],
  "llm_ports.grounding.numbers": [
   "DIGITS",

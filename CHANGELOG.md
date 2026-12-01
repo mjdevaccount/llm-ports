@@ -7,8 +7,6 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-## [1.43.0] - 2026-11-30
-
 ### Added
 
 - **`prompts.template_environment(loader=None)`**: the sandboxed Jinja2 environment packs render
@@ -24,6 +22,13 @@ All notable changes to this project are documented here. The format is based on
   503 while loading, 422 on a bad body). The model loads in a thread at startup; a failed load is a
   `/health` verdict and a `grounder_load_failed` event, never a dead process. Inference is one at a
   time under a lock, in a worker thread, so `/health` keeps answering.
+- **`grounding.facts`: `Fact` and `FactBook`**, the producer half of `slots` (ADR-0039). A `Fact`
+  is one citable value (id, family, source, kind, value, rendered text, time, url) whose id is
+  checked against the slot grammar at construction. `FactBook` records facts for one `asof`:
+  `fresh_at(source, ts, max_age_s)` writes a `stale:<source>` marker for a missing or old input,
+  `num` keeps finite numbers rendered by the caller's formatter, `cat` and `text` skip empty
+  values, and `rendered()` is the map `slots.fill` reads. Also exported as `grounding.Fact` and
+  `grounding.FactBook`.
 
 ### Changed
 
@@ -40,6 +45,16 @@ All notable changes to this project are documented here. The format is based on
   reaches an unsafe attribute or calls a mutating method now raises
   `jinja2.exceptions.SecurityError`. An ordinary template renders byte-equal, so no `content_sha`
   or identity moves; a test pins the equality against the plain environment.
+- The number grader reads the whole text input: `generate` and the conversation path grade and
+  gate against the system text and the prompt, so a figure stated in the system text is licensed,
+  as the law a judge reads already said. The golden board (`board_graders`, `rows_of`) grades
+  the same text, so the board and the live call agree. `echo` now also counts a sentence copied
+  from the system text: a role gating on `echo` whose reply must repeat a system sentence is
+  now re-asked (ADR-0038).
+- `grounding.numbers.loose` licenses a spelled number only by the same whole number word in an
+  input (or a whole number word it is the tail of), never by letters inside another word: "ten" is
+  no longer licensed by "content". A plural licenses nothing: "hundreds" no longer licenses
+  "two hundred" (ADR-0038).
 
 ## [1.42.0] - 2026-11-30
 

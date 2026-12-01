@@ -19,3 +19,9 @@
 ::: llm_ports.grounding.derive
     options:
       show_root_heading: false
+
+## `llm_ports.grounding.facts`
+
+::: llm_ports.grounding.facts
+    options:
+      show_root_heading: false

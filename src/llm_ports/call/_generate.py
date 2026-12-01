@@ -59,7 +59,7 @@ from llm_ports import ports
 from llm_ports.call import _gate
 from llm_ports.call._fallback import Route, chain_of, timed_out
 from llm_ports.call._preflight import finished, prepared
-from llm_ports.call.graders import CallGrader, CallScore, graders_for_inputs, score_all
+from llm_ports.call.graders import CallGrader, CallScore, _graded_input, graders_for_inputs, score_all
 from llm_ports.call.models import missing, needs
 from llm_ports.call.roles import Role
 from llm_ports.observability import (
@@ -638,8 +638,9 @@ async def _one[T](
                 reasons={p.grader: p.reason for p in problems},
             )
 
+        text_in = _graded_input(req.system, prompt)
         try:
-            arm = _gate.armed(role, prompt, h.graders, validate, retry_message, reasked)
+            arm = _gate.armed(role, text_in, h.graders, validate, retry_message, reasked)
             async with trace(role, req, prompt, {"role": role.name, **(metadata or {})}) as obs:
                 res = await generator.generate(req, output, validate=arm.validate, retry_message=arm.retry_message)
                 named = arm.gates_reasked
@@ -648,7 +649,7 @@ async def _one[T](
                 seen = {_gate.GATES_REASKED: list(named)} if named else {}
                 if dropped:  # a gate this call did not apply: the trace says so, as the result does
                     seen[_gate.GATES_DROPPED] = list(dropped)
-                res = _settled(role, prompt, res, obs, h, seen or None)
+                res = _settled(role, text_in, res, obs, h, seen or None)
                 _raise_unless_ok(res)
         except _NotOk:
             _call_failed(h, role, res)

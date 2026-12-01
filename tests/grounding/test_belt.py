@@ -31,9 +31,10 @@ def test_the_belt_counts_unrendered_digits_and_spelled_numbers() -> None:
     assert belt("", allowed, words) == 0 and belt(None, allowed) == 0  # type: ignore[arg-type]
 
 
-def test_a_newline_join_cannot_glue_a_spelled_word_from_two_inputs() -> None:
+def test_a_spelled_word_is_licensed_only_as_a_whole_word() -> None:
     assert belt("ten", set(), "Bit\nen route") == 1
-    assert belt("ten", set(), "Biten route") == 0  # glued, the join would lie
+    assert belt("ten", set(), "Biten route") == 1  # letters inside another word never license (ADR-0038)
+    assert belt("ten", set(), "Bit ten route") == 0
 
 
 def test_the_belt_is_loose_counted_so_a_verifier_can_name_what_it_refused() -> None:
