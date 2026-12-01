@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.48.0] - 2026-12-01
+
 ### Added
 
 - `call.verified`: ask a role up to `attempts` times for an answer that passes a check, ending
