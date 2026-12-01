@@ -7,7 +7,7 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-## [1.39.0] - 2026-11-30
+## [1.41.0] - 2026-11-30
 
 ### Added
 
@@ -25,6 +25,37 @@ All notable changes to this project are documented here. The format is based on
   delivered event (`first_event_s`), and `meta(held)` adds it and `cache_hit_share`
   (`usage_cache_read / usage_input`, None when either is unmeasured) to the metadata a trace hook
   writes as the generation ends.
+
+## [1.40.0] - 2026-11-30
+
+### Added
+
+- **`call.consistency`: self-consistency over n seeds.** `merge` votes field by field over parsed
+  samples (pydantic models or mappings): a scalar field keeps a value only when `min_agree` samples
+  hold it (every sample by default), else it takes its abstain value and is named in `disagreed`; a
+  list field in `sets` keeps the members enough samples hold and is named in `narrowed`; every
+  other field is the first sample's. `sample` runs one generation per seed in order and stops at
+  the first sample that is not `ok` (a vote needs every sample). `self_consistent` is the two
+  together and returns a `Consensus` with the outcome, the vote and every sample taken. The count
+  of `disagreed` fields is a per-field confidence signal that needs no labels. Assessment section
+  5, item 4.
+
+## [1.39.0] - 2026-11-30
+
+### Added
+
+- **`rag.fuse` and `rag.retrieve.HybridRetriever`: rank fusion and a reference `Retriever`.**
+  `rrf` and `fuse` fuse ranked legs by reciprocal rank (k=60, ties in first-seen order, a repeat
+  inside a leg counted once). `rerank` reorders a pool wider than k through the `Reranker` port and
+  keeps the incoming order, cut to k, on any failure (a non-ok reply, a raising reranker, a reply
+  of the wrong length: `failed`) and on a reply whose scores span less than `DEGENERATE_SPREAD`
+  (`degenerate`: a broken model, read from the spread so raw logits and 0..1 scores both hold);
+  `reorder` is the pure decision. `RerankWatch` counts every rerank by ending and reports a failure
+  streak once (`rag_rerank_fallback`, then `rag_rerank_recovered`) and every degenerate reply
+  (`rag_rerank_degenerate`). `HybridRetriever(embedder, store, reranker)` embeds the query, asks
+  the consumer's store for its legs at pool width, fuses and reranks; a failed embedding sends the
+  store no vector so a keyword leg still answers (`rag_embed_fallback`). `retrieve` returns the
+  chunks with each stage's ending (`Retrieval`); `search` is the port. Assessment section 3, item 6.
 
 ## [1.38.0] - 2026-11-30
 
