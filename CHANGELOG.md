@@ -7,6 +7,25 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.42.0] - 2026-11-30
+
+### Added
+
+- **`evals.golden.holdout(items, seed=...)`**: the seeded per-stratum split a prompt tuner never
+  trains on (`HOLDOUT_SHARE` = 0.2 of each stratum, at least one item). Items are grouped by
+  `stratum` (the key and the default stratum are arguments) and drawn in id order, so the same
+  seed and ids give the same split whatever order the items arrive in. A test pins the draw itself,
+  so a release cannot move a consumer's holdout under it.
+- **`grounding.numbers.hole_echo(text, hole=...)`**: the other half of `redact`. Returns the first
+  place a model copied the hole back as if it were a figure, or None. For a bracketed one-letter
+  hole (`[n]`), the bare letter where a figure stood counts too (`$n`, `Qn`, `nB`, `n%`); a word
+  that merely contains the letter does not.
+- **`adapters.rapidfuzz`** (new extra `[fuzzy]`, in `all`): `echoes_rubric(text, rubric)` and
+  `echo_score`. Is this line the prompt talking rather than a finding? `partial_ratio` of the
+  lower-cased line against the rubric, threshold 90 (verbatim spans scored 100 and real findings
+  44-77 in the measurement it was lifted from). A line under 20 characters or a blank rubric is
+  never an echo, and its score is None rather than 0.
+
 ## [1.41.0] - 2026-11-30
 
 ### Added
