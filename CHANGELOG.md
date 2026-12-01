@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `market.SpendBook`, `judge_spend`, `SpendVerdict`, `Spend`: a per-category USD cap judged against
+  the usage ledger to a named outcome (`under`, `under_lower_bound`, `over`, `unknown`). An
+  unreadable ledger, a category missing while the consumer admitted calls for it, and a non-finite
+  sum or cap all refuse; a dark read is remembered for a short window (ADR-0044).
+- `market.Gate.usd_cap`: the USD cap beside `call_cap`, judged by `SpendBook`, never by
+  `GateCache.check`.
+
 ## [1.51.0] - 2026-12-01
 
 ### Added

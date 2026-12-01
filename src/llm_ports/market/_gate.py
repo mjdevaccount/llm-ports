@@ -138,11 +138,14 @@ class Gate:
         call_cap: The most calls admitted per window; None for no cap.
         used: Calls already admitted this window, as of the read; None when unknown (the cap is
             then not enforced by the cached check).
+        usd_cap: The most spend per window, in USD; None for no cap. Judged by `SpendBook.judge`
+            against the usage ledger, never by `GateCache.check` (which reads no ledger).
     """
 
     enabled: bool = True
     call_cap: int | None = None
     used: int | None = None
+    usd_cap: float | None = None
 
 
 _EMPTY: Mapping[str, Gate] = MappingProxyType({})
