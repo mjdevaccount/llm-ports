@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.46.0] - 2026-12-01
+
 ### Added
 
 - `call.grounded`: one generation followed by prune, render and belt, ending in a named verdict
