@@ -37,6 +37,7 @@ from llm_ports.adapters.pydantic_ai._result import (
     price,
     refused_in,
     responses,
+    takes_timeout_object,
     usage_of,
 )
 from llm_ports.adapters.pydantic_ai._schema import framework_output
@@ -312,18 +313,25 @@ def build_agent[T](
     return agent, kept
 
 
-def call_settings(settings: Mapping[str, Any], clocks: Deadline, *, streamed: bool, cache: bool) -> dict[str, Any]:
+def call_settings(
+    settings: Mapping[str, Any], clocks: Deadline, *, streamed: bool, cache: bool, model: Model
+) -> dict[str, Any]:
     """The run's model settings: the request's, the provider client's per-attempt timeout, the stream bound, the cache hint.
 
     The deadline itself is enforced by the call; `timeout` here is the provider client's own: the
     attempt's bound for read, write and pool, and `CONNECT_TIMEOUT_S` (or the attempt's bound when
     shorter) for connect, so a host that accepts no connection fails fast and leaves the rest of
-    the deadline to a retry or a fallback tier. A request's own `timeout` setting is kept as given.
+    the deadline to a retry or a fallback tier. Only a model that takes an `httpx.Timeout`
+    (`takes_timeout_object`) is sent one; any other is sent the attempt's bound in seconds, and its
+    connect bound is its own client's. A request's own `timeout` setting is kept as given.
     `cache` asks pydantic-ai to cache the stable prefix only (tool definitions and instructions).
     """
     out = dict(settings)
     bound = clocks.attempt_s or clocks.total_s
-    out.setdefault("timeout", httpx.Timeout(bound, connect=min(CONNECT_TIMEOUT_S, bound)))
+    if takes_timeout_object(model):
+        out.setdefault("timeout", httpx.Timeout(bound, connect=min(CONNECT_TIMEOUT_S, bound)))
+    else:
+        out.setdefault("timeout", bound)
     if streamed and clocks.first_event_s is not None:
         out.setdefault("first_event_timeout", clocks.first_event_s)
     if cache:

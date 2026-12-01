@@ -187,6 +187,47 @@ def _unwrap(model: Model) -> Model:
     return model
 
 
+def _leaves(model: Model) -> tuple[Model, ...]:
+    """The models a call may reach: wrappers unwrapped, a fallback chain expanded (bounded depth)."""
+    out: list[Model] = []
+    todo: list[tuple[Model, int]] = [(model, 0)]
+    while todo:
+        m, depth = todo.pop()
+        m = _unwrap(m)
+        members = getattr(m, "models", None)
+        if depth < 4 and isinstance(members, list) and members and all(isinstance(x, Model) for x in members):
+            todo.extend((x, depth + 1) for x in reversed(members))
+        else:
+            out.append(m)
+    return tuple(out)
+
+
+def families(model: Model) -> frozenset[str]:
+    """The pydantic-ai model families a call may reach, read from each model class's module.
+
+    `OpenAIChatModel` and every subclass of it (`OllamaModel`, `OpenRouterModel`) carry `openai`;
+    the subclass adds its own (`openrouter`). The provider behind a model (`model.system`) is not
+    a family: an OpenAI-compatible model on any provider reads the `openai_` settings.
+    """
+    out: set[str] = set()
+    for leaf in _leaves(model):
+        for cls in type(leaf).__mro__:
+            parts = cls.__module__.split(".")
+            if parts[:2] == ["pydantic_ai", "models"] and len(parts) > 2 and not parts[2].startswith("_"):
+                out.add(parts[2])
+    return frozenset(out)
+
+
+#: Families whose models turn an `httpx.Timeout` in `ModelSettings["timeout"]` into their client's
+#: own; every other model is sent a number of seconds (some refuse the object outright).
+TIMEOUT_OBJECT_FAMILIES: frozenset[str] = frozenset({"openai", "anthropic"})
+
+
+def takes_timeout_object(model: Model) -> bool:
+    """True when every model the call may reach accepts an `httpx.Timeout` as its `timeout` setting."""
+    return all(families(leaf) & TIMEOUT_OBJECT_FAMILIES for leaf in _leaves(model))
+
+
 #: The top-level settings the vendor layer sends; any other top-level key never reaches the wire.
 KNOWN_SETTINGS: frozenset[str] = frozenset(get_type_hints(ModelSettings))
 #: What to set instead, for an unknown key that has a known spelling.
@@ -204,8 +245,9 @@ def unsupported(model: Model, settings: Mapping[str, Any]) -> tuple[CallWarning,
       sampling setting a model ignores is a different experiment.
     - A top-level key the vendor layer does not know (`min_p`, `repeat_penalty`, `stop`): it is
       dropped before the wire. The warning names the known spelling when there is one, else
-      `extra_body`, which is sent to the server as given. A key prefixed with the model's
-      `system` (`openai_logprobs`) is a provider setting and is known.
+      `extra_body`, which is sent to the server as given. A key prefixed with a model family the
+      call may reach (`openai_logprobs` on any OpenAI-compatible model, whatever its provider) is a
+      provider setting and is known (`families`).
 
     Rationale: ADR-0037.
     """
@@ -213,12 +255,12 @@ def unsupported(model: Model, settings: Mapping[str, Any]) -> tuple[CallWarning,
     declared = getattr(inner, "_unsupported_settings", None)
     ignored = declared() if callable(declared) else inner.unsupported_settings
     name = getattr(inner, "model_name", "") or type(inner).__name__
-    prefix = f"{getattr(inner, 'system', '') or ''}_"
+    prefixes = tuple(f"{f}_" for f in sorted(families(model)))
     out: list[CallWarning] = []
     for s in sorted(settings):
         if s in ignored:
             out.append(CallWarning(kind="unsupported", setting=s, detail=f"model {name!r} ignores the {s!r} setting"))
-        elif s not in KNOWN_SETTINGS and not (prefix != "_" and s.startswith(prefix)):
+        elif s not in KNOWN_SETTINGS and not (prefixes and s.startswith(prefixes)):
             instead = f"set {_SPELLED[s]!r}" if s in _SPELLED else "put it under 'extra_body' to send it as given"
             out.append(
                 CallWarning(

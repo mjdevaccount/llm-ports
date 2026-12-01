@@ -307,19 +307,6 @@ async def test_a_sampler_setting_the_adapter_never_sends_is_a_warning_not_a_sile
     assert "'stop_sequences'" in got["stop"] and "'extra_body'" in got["min_p"]
 
 
-async def test_a_provider_prefixed_setting_is_known() -> None:
-    from llm_ports.adapters.pydantic_ai._result import unsupported
-
-    class Prefixed(FunctionModel):
-        @property
-        def system(self) -> str:
-            return "openai"
-
-    model = Prefixed(lambda _m, _i: ModelResponse(parts=[TextPart("ok")]))
-    assert unsupported(model, {"openai_logprobs": True}) == ()
-    assert [w.setting for w in unsupported(model, {"anthropic_x": 1})] == ["anthropic_x"]
-
-
 async def test_a_model_that_ignores_nothing_warns_nothing() -> None:
     req = GenRequest(model="m", prompt="p", settings={"temperature": 0.2})
     res = await PydanticAIGenerator(_replies("ok")).generate(req, str)

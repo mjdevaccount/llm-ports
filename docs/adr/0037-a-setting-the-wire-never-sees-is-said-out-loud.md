@@ -37,11 +37,17 @@ leaving nothing for a retry or a fallback tier.
 Option 2, and the connect bound kept.
 
 - `unsupported()` returns a `CallWarning(kind="unsupported")` for a top-level key outside
-  `ModelSettings` and not prefixed with the model's `system` (`openai_logprobs` is known). The
+  `ModelSettings` and not prefixed with a model family the call may reach (`openai_logprobs` is
+  known). A family is read from the pydantic-ai model class's module, subclasses and fallback
+  members included, never from `model.system`: an OpenAI-compatible model on an Ollama, DeepSeek
+  or OpenRouter provider reads the `openai_` settings. The
   detail names the known spelling (`stop` → `stop_sequences`, `max_completion_tokens` →
   `max_tokens`) or `extra_body`, which is sent to the server as given.
 - `call_settings` sets `timeout` to `httpx.Timeout(attempt, connect=min(CONNECT_TIMEOUT_S,
-  attempt))`. A request's own `timeout` setting is kept as given.
+  attempt))` for a model that takes an `httpx.Timeout` (the `openai` and `anthropic` families,
+  every member of a fallback chain); any other model is sent the attempt's bound in seconds, as
+  before, because some (Google's GenerateContent, Mistral) refuse the object and fail the call.
+  Its connect bound is its own client's. A request's own `timeout` setting is kept as given.
 
 ### Consequences
 

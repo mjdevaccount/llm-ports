@@ -10,15 +10,18 @@ All notable changes to this project are documented here. The format is based on
 ### Fixed
 
 - **A sampler setting the adapter never sends is a warning, not a silent drop (ADR-0037).** A
-  top-level key outside pydantic-ai's `ModelSettings` and not prefixed with the model's provider
-  (`min_p`, `repeat_penalty`, `typical_p`, `stop`) was dropped before the wire with no word. It is
+  top-level key outside pydantic-ai's `ModelSettings` and not prefixed with a model family the
+  call may reach (read from the model class, so `openai_*` stays known on any OpenAI-compatible
+  provider) (`min_p`, `repeat_penalty`, `typical_p`, `stop`) was dropped before the wire with no word. It is
   now a `CallWarning(kind="unsupported")` that names the known spelling (`stop` →
   `stop_sequences`, `max_completion_tokens` → `max_tokens`) or `extra_body`, which is sent as
   given. Expect new warnings on roles that set such keys at top level.
 - **The 5 s connect bound survives a per-call timeout (ADR-0037).** The pydantic-ai adapter set
   `timeout` to the attempt's bound as one float, which replaced the client's connect bound: a host
   that accepts no connection spent the whole attempt. `timeout` is now
-  `httpx.Timeout(attempt, connect=min(5, attempt))`; a request's own `timeout` is kept as given.
+  `httpx.Timeout(attempt, connect=min(5, attempt))` for the `openai` and `anthropic` model
+  families; any other model (Google's GenerateContent and Mistral refuse the object) is sent the
+  attempt's bound in seconds, as before. A request's own `timeout` is kept as given.
 
 ## [1.40.0] - 2026-11-30
 
