@@ -6,8 +6,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Mapping, Sequence
-from typing import Any
+from collections.abc import Sequence
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,6 +15,7 @@ from llm_ports.adapters.fastapi import ERROR_CHARS, grounder_app
 from llm_ports.adapters.http import HttpGrounder
 from llm_ports.adapters.http.grounder import GrounderUnavailable
 from llm_ports.ports import Chunk, Claim, GroundingVerdict
+from tests.market._events import Events
 
 
 class Echo:
@@ -32,14 +32,6 @@ class Echo:
         return GroundingVerdict(
             supported=hit, reason="found" if hit else "absent", score=0.9 if hit else 0.1, checker=self.checker
         )
-
-
-class Events:
-    def __init__(self) -> None:
-        self.seen: list[tuple[int, str, dict[str, Any]]] = []
-
-    def __call__(self, level: int, event: str, fields: Mapping[str, Any]) -> None:
-        self.seen.append((level, event, dict(fields)))
 
 
 def test_the_client_half_reads_the_server_half() -> None:

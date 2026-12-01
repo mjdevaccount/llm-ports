@@ -2469,7 +2469,7 @@ requires-dist = [
     { name = "httpx", marker = "extra == 'http'", specifier = ">=0.27" },
     { name = "httpx", marker = "extra == 'pydantic-ai'", specifier = ">=0.27" },
     { name = "httpx2", marker = "extra == 'pydantic-ai'", specifier = ">=2.12" },
-    { name = "jinja2", specifier = ">=3.1" },
+    { name = "jinja2", specifier = ">=3.1.6" },
     { name = "langfuse", marker = "extra == 'langfuse'", specifier = ">=5.0.2,<6" },
     { name = "lettucedetect", marker = "extra == 'lettucedetect'", specifier = ">=0.1.6" },
     { name = "llm-ports", extras = ["pydantic-ai", "http", "evals", "prices", "langfuse", "otel", "sql", "gepa", "market", "mcp", "fuzzy"], marker = "extra == 'all'" },

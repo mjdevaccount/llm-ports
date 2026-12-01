@@ -25,7 +25,7 @@ classifiers = [
 # these three. Every framework is an extra; `tests/contract/test_core_imports.py` holds the line.
 dependencies = [
     "pydantic>=2.12",
-    "jinja2>=3.1",
+    "jinja2>=3.1.6",
     "pyyaml>=6.0",
 ]
 

@@ -28,6 +28,9 @@ All notable changes to this project are documented here. The format is based on
 ### Changed
 
 - `GateCache.check`'s `gate_unread` refusal names the category it refused.
+- The `jinja2` floor is now `>=3.1.6`. Earlier releases let a sandboxed template call `list.pop`
+  (refused from 3.1.5) and escape the sandbox through `|attr` (CVE-2025-27516, fixed in 3.1.6), so
+  the sandbox guarantee holds only from 3.1.6.
 
 ### Fixed
 
