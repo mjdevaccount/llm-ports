@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.47.0] - 2026-12-01
+
 ### Added
 
 - `grounding.FactBook.names()`: the numeric facts by id, the names `derive.recheck(facts=...)`
