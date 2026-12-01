@@ -58,7 +58,7 @@ from llm_ports._extras import extra
 from llm_ports.call.providers import ENTRY_POINT_GROUP as PROVIDERS_GROUP
 from llm_ports.call.providers import DuplicateProvider, Loaded, ProviderFactory, ProviderRegistry
 from llm_ports.market import ENTRY_POINT_GROUP, ActionRegistry, DuplicateAction
-from llm_ports.observability import EventHook, log_events
+from llm_ports.observability import EventHook, guarded_events
 
 with extra("market"):
     import pluggy
@@ -77,8 +77,6 @@ PACKS_PIN_ENV = "LLM_PORTS_PLUGINS"
 PROVIDERS_PIN_ENV = "LLM_PORTS_PROVIDERS"
 _hookspec = pluggy.HookspecMarker(PROJECT)
 _provider_hookspec = pluggy.HookspecMarker(PROVIDERS_PROJECT)
-_log_market = log_events("llm_ports.market")
-_log_call = log_events("llm_ports.call")
 
 #: How one entry point ended.
 PackOutcome = Literal["ok", "failed", "blocked"]
@@ -305,7 +303,7 @@ def load_packs(
     """
     if registry.frozen:
         raise RuntimeError(f"action registry {registry.name!r} is frozen; load packs into it once, before freezing")
-    emit = on_event or _log_market
+    emit = guarded_events(on_event, "llm_ports.market")
     pm = pluggy.PluginManager(PROJECT)
     pm.add_hookspecs(PackSpec)
     for name in block:
@@ -426,7 +424,7 @@ def load_providers(
             raise PluginLoadError(_reason(exc), group=group, plugin=cand.name, stage="hook") from exc
     loaded = Loaded(group, tuple(c.name for c in candidates), {c.name: c.origin for c in candidates})
     store.freeze(loaded)
-    _emit_loaded(on_event or _log_call, loaded)
+    _emit_loaded(guarded_events(on_event, "llm_ports.call"), loaded)
     return store
 
 

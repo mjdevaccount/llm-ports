@@ -34,9 +34,7 @@ from typing import Protocol
 
 from llm_ports.market._mirror import ActionMirror
 from llm_ports.market._registry import ActionRegistry
-from llm_ports.observability import EventHook, log_events
-
-_log_event = log_events("llm_ports.market")
+from llm_ports.observability import EventHook, guarded_events
 
 
 @dataclass(frozen=True)
@@ -122,7 +120,7 @@ async def prune_mirror(
     Returns:
         The rows retired, held and failed, in the mirror's order.
     """
-    emit = on_event or _log_event
+    emit = guarded_events(on_event, "llm_ports.market")
     missing = frozenset(unloaded)
     try:
         rows = list(await mirror.mirrored())

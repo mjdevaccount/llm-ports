@@ -885,6 +885,7 @@
  ],
  "llm_ports.observability": [
   "EventHook",
+  "HOOK_FAILED",
   "LIVE_SOURCE",
   "NoopGeneration",
   "NoopTracer",
@@ -897,6 +898,8 @@
   "UNMEASURED_KEY",
   "current_feature",
   "current_source",
+  "guarded_events",
+  "hook_failed",
   "llm_feature",
   "llm_source",
   "log_events",

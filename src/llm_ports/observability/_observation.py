@@ -25,17 +25,20 @@ Invariants:
     - A provider that reported neither count gets no usage block and `tokens_unmeasured: true` in
       the metadata. A reported zero stays a zero.
     - An observation is ended exactly once, whatever ends the block.
+    - A tracer that raises on open gets a `NoopGeneration`: the block runs, nothing is recorded.
 
-Rationale: ADR-0007, ADR-0025.
+Rationale: ADR-0007, ADR-0025, ADR-0036.
 """
 
 from __future__ import annotations
 
+import contextlib
 import time
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any, Protocol
 
+from llm_ports.observability._noop import NoopGeneration
 from llm_ports.observability._payload import STATUS_MAX, UNMEASURED_KEY, deliver, end_payload
 from llm_ports.ports import Answered, Cost, Failure, Finish, Generation, Tracer, Usage
 
@@ -124,11 +127,16 @@ class PortObservation:
     def score(
         self, *, name: str, value: float, comment: str | None = None, metadata: Mapping[str, Any] | None = None
     ) -> None:
-        """Attach a numeric score to the underlying generation."""
-        if metadata is None:
-            self._gen.score(name, float(value), comment)
-        else:
-            self._gen.score(name, float(value), comment, metadata)
+        """Attach a numeric score to the underlying generation. Never raises.
+
+        A value `float` cannot read, or a generation whose `score` raises, drops the score: the
+        sink's fault never reaches the call (ADR-0036).
+        """
+        with contextlib.suppress(Exception):
+            if metadata is None:
+                self._gen.score(name, float(value), comment)
+            else:
+                self._gen.score(name, float(value), comment, metadata)
 
     @property
     def metadata(self) -> Mapping[str, Any] | None:
@@ -246,8 +254,8 @@ async def observe(
     """
     meta = dict(metadata or {})
     started = clock()
-    obs = PortObservation(
-        tracer.start_generation(
+    try:
+        gen = tracer.start_generation(
             name=name,
             model=model,
             provider=provider,
@@ -256,7 +264,9 @@ async def observe(
             session_id=session_id,
             prompt_name=prompt_name,
         )
-    )
+    except Exception:  # a Tracer never raises; a broken one gets the null sink, the block still runs
+        gen = NoopGeneration()
+    obs = PortObservation(gen)
     try:
         yield obs
     except Exception as exc:

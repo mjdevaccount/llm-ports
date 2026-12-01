@@ -9,6 +9,7 @@ error while the call still returns, and the graders/scores/ok hooks fire exactly
 from __future__ import annotations
 
 import logging
+from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
@@ -16,7 +17,7 @@ import pytest
 from llm_ports import call
 from llm_ports.call import _gate, _generate
 from llm_ports.call import graders as call_graders
-from llm_ports.observability import current_feature
+from llm_ports.observability import HOOK_FAILED, current_feature
 from llm_ports.ports import Generated, GenRequest
 from llm_ports.ports.outcomes import GenerationFailed
 from llm_ports.testing import RecordingTracer, Reply, StubGenerator
@@ -501,3 +502,89 @@ async def test_no_trace_hook_observes_into_the_one_null_sink() -> None:
     res = await call.generate(GRADED, prompt="say it", generator=gen)
     assert res.outcome == "ok" and [s.name for s in res.stamp["scores"]] == list(GRADERS)
     assert isinstance(res.stamp["generation"]._gen, NoopGeneration)
+
+
+# -- a consumer hook that raises never breaks the call (ADR-0036) -------------------------------
+
+HOOKED = Role("test.hooked", tier="local", max_tokens=50)
+HOOKED_GRADED = Role("test.hooked_graded", tier="local", max_tokens=50, graders=("schema_complete",))
+
+
+def _raises(*_a: Any, **_k: Any) -> Any:
+    raise RuntimeError("consumer bug")
+
+
+async def _araises(*_a: Any, **_k: Any) -> Any:
+    raise RuntimeError("consumer bug")
+
+
+def _failed_hooks(events: list[tuple[str, dict[str, Any]]]) -> list[str]:
+    return [f["hook"] for ev, f in events if ev == HOOK_FAILED]
+
+
+async def test_a_raising_on_event_does_not_lose_the_result(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(logging.getLogger("llm_ports.call"), "disabled", False)
+    gen = StubGenerator(Generated(value=None, outcome="unavailable", reason="down"))
+    with caplog.at_level(logging.WARNING, logger="llm_ports.call"):
+        res = await call.generate(HOOKED, prompt="x", generator=gen, hooks=call.Hooks(on_event=_raises))
+    assert res.outcome == "unavailable"
+    assert HOOK_FAILED in caplog.text and "llm_call_failed" in caplog.text, "the dropped event is kept"
+
+
+async def test_a_raising_on_ok_keeps_the_paid_for_reply() -> None:
+    events: list[tuple[str, dict[str, Any]]] = []
+    hooks = call.Hooks(on_ok=_raises, on_event=lambda _l, ev, f: events.append((ev, dict(f))))
+    res = await call.generate(
+        HOOKED, prompt="x", generator=StubGenerator(Generated(value="fine", outcome="ok")), hooks=hooks
+    )
+    assert res.outcome == "ok" and res.value == "fine" and _failed_hooks(events) == ["on_ok"]
+
+
+async def test_a_raising_on_scores_keeps_the_reply() -> None:
+    events: list[tuple[str, dict[str, Any]]] = []
+    hooks = call.Hooks(on_scores=_araises, on_event=lambda _l, ev, f: events.append((ev, dict(f))))
+    gen = StubGenerator(Generated(value="fine", outcome="ok"))
+    res = await call.generate(HOOKED_GRADED, prompt="x", generator=gen, hooks=hooks)
+    assert res.outcome == "ok" and _failed_hooks(events) == ["on_scores"]
+
+
+async def test_a_raising_admit_refuses_and_sends_nothing() -> None:
+    events: list[tuple[str, dict[str, Any]]] = []
+    gen = StubGenerator(Generated(value="never", outcome="ok"))
+    hooks = call.Hooks(admit=_raises, on_event=lambda _l, ev, f: events.append((ev, dict(f))))
+    res = await call.generate(HOOKED, prompt="x", generator=gen, hooks=hooks)
+    assert res.outcome == "gated" and "admit hook raised" in (res.reason or "")
+    assert gen.requests == [] and _failed_hooks(events) == ["admit"]
+
+
+async def test_a_tracer_that_fails_to_open_does_not_break_the_call() -> None:
+    class OpenFails:
+        def start_generation(self, **_k: Any) -> Any:
+            raise RuntimeError("sink down")
+
+    hooks = call.Hooks(trace=call.tracer_trace(OpenFails()))  # type: ignore[arg-type]
+    res = await call.generate(
+        HOOKED, prompt="x", generator=StubGenerator(Generated(value="fine", outcome="ok")), hooks=hooks
+    )
+    assert res.outcome == "ok" and res.value == "fine"
+
+
+async def test_an_observation_whose_score_raises_does_not_break_a_graded_call() -> None:
+    @asynccontextmanager
+    async def trace(*_a: Any) -> Any:
+        class Obs:
+            def update(self, **_k: Any) -> None:
+                pass
+
+            def score(self, **_k: Any) -> None:
+                raise RuntimeError("score refused")
+
+        yield Obs()
+
+    events: list[tuple[str, dict[str, Any]]] = []
+    hooks = call.Hooks(trace=trace, on_event=lambda _l, ev, f: events.append((ev, dict(f))))
+    gen = StubGenerator(Generated(value="fine", outcome="ok"))
+    res = await call.generate(HOOKED_GRADED, prompt="x", generator=gen, hooks=hooks)
+    assert res.outcome == "ok" and _failed_hooks(events) == ["score"]

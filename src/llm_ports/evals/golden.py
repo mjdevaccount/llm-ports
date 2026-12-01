@@ -49,7 +49,7 @@ from llm_ports.call import generate as call_generate
 from llm_ports.call.graders import GRADERS, TEXT_ONLY_GRADERS, CallGrader, board_graders
 from llm_ports.call.roles import Role
 from llm_ports.evals._gauntlet import GauntletEvaluator
-from llm_ports.observability import EventHook, log_events
+from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import Evaluator, Generated, Generator, Grader
 from llm_ports.prompts import AnyGrader, GraderRegistry, Pack, Registry, ResolvedPack, resolve
 
@@ -94,7 +94,7 @@ async def fire_one(
     async with gate:
         res = await generate(role, prompt=prompt, output=output(item), generator=gen, **kw)
     verdict = res.outcome if res.outcome in ("ok", "gated") else "error"
-    (on_event or log_events("llm_ports.evals.golden"))(
+    guarded_events(on_event, "llm_ports.evals.golden")(
         logging.INFO,
         "golden_item",
         {"pack": pack.id, "identity": pack.identity, "id": item["id"], "outcome": res.outcome, "retries": res.retries},
@@ -339,7 +339,7 @@ async def fire_pack(
         - Never raises for a model, wire or golden-file failure.
     """
     pack = resolved.pack
-    emit = on_event or log_events(__name__)
+    emit = guarded_events(on_event, __name__)
     stamp: dict[str, str | None] = {
         **pack.stamp(),
         "tier": role.tier,
