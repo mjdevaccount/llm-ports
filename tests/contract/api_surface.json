@@ -61,6 +61,13 @@
   "sdk_server",
   "sdk_tools"
  ],
+ "llm_ports.adapters.fastapi": [
+  "ERROR_CHARS",
+  "SpanIn",
+  "VerdictIn",
+  "VerdictOut",
+  "grounder_app"
+ ],
  "llm_ports.adapters.genai_prices": [
   "GenaiPricesPricer"
  ],
@@ -1093,6 +1100,7 @@
   "schema_sha",
   "served_shas",
   "sha",
+  "template_environment",
   "unevaluated"
  ],
  "llm_ports.provenance": [

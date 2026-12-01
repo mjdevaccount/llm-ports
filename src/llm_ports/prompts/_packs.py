@@ -17,7 +17,11 @@ A pack has two names:
 The closed set is `templates` plus `includes`. Templates render from exactly those files: a
 reference to any other name, or a dynamic include whose target cannot be read statically, fails
 at load. One Jinja2 environment is built per pack at load, with `StrictUndefined`, `trim_blocks`
-and `lstrip_blocks`, no autoescape and no trailing newline; `render` reuses it.
+and `lstrip_blocks`, no autoescape and no trailing newline; `render` reuses it. It is an
+`ImmutableSandboxedEnvironment`: `render_source` renders candidate text a model may have written
+(a prompt tuner's proposal), so a template reaches no Python internal and mutates no context
+value. An ordinary template renders byte-equal to the plain environment. `template_environment`
+is the same environment over any loader, for a consumer's templates that are not packs.
 
 A pack file holding a carriage return is refused, so `identity` cannot differ by the platform a
 repo was checked out on (`* text=auto eol=lf` in `.gitattributes` keeps a checkout LF).
@@ -27,6 +31,8 @@ Invariants:
     - A prompt that moves into a single-template pack keeps its content sha.
     - Neither algorithm ever changes; tests pin both on fixed inputs.
     - A missing template variable raises at render time.
+    - A template that reaches an unsafe attribute or calls a mutating method raises
+      `jinja2.exceptions.SecurityError` at render time; nothing is rendered around it.
     - A pack fails closed: a malformed manifest, a template that does not parse or reaches outside
       the closed set, a carriage return, or a file the manifest names but the directory lacks
       raises `PromptPackInvalid`, never falls back to an inline string. `scan` reports each
@@ -45,7 +51,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 import yaml
-from jinja2 import DictLoader, Environment, StrictUndefined, TemplateSyntaxError, meta
+from jinja2 import BaseLoader, DictLoader, Environment, StrictUndefined, TemplateSyntaxError, meta
+from jinja2.sandbox import ImmutableSandboxedEnvironment
 from pydantic import ValidationError
 
 from llm_ports.ports import Seed
@@ -62,16 +69,33 @@ class PromptPackInvalid(ValueError):
     """A pack that cannot be served. The message names the pack and the defect."""
 
 
-def _env(files: Mapping[str, str]) -> Environment:
+def template_environment(loader: BaseLoader | None = None) -> Environment:
+    """Return the sandboxed Jinja2 environment packs render in, over `loader`.
+
+    For a consumer's own templates outside a pack (a package directory, a string), so they render
+    under the same rules: `StrictUndefined`, `trim_blocks`, `lstrip_blocks`, no autoescape, no
+    trailing newline, and `ImmutableSandboxedEnvironment`.
+
+    Args:
+        loader: Any Jinja2 loader (`PackageLoader`, `FileSystemLoader`, `DictLoader`); None for
+            `from_string` only.
+
+    Returns:
+        A new environment; it shares nothing with any other.
+    """
     # These settings are fixed: a template moved into a pack renders byte-equal to its old output.
-    return Environment(
-        loader=DictLoader(dict(files)),
+    return ImmutableSandboxedEnvironment(
+        loader=loader,
         autoescape=False,
         undefined=StrictUndefined,
         trim_blocks=True,
         lstrip_blocks=True,
         keep_trailing_newline=False,
     )
+
+
+def _env(files: Mapping[str, str]) -> Environment:
+    return template_environment(DictLoader(dict(files)))
 
 
 @dataclass(frozen=True)
