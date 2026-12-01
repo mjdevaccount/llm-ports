@@ -1064,6 +1064,7 @@
   "schema_sha",
   "served_shas",
   "sha",
+  "template_environment",
   "unevaluated"
  ],
  "llm_ports.provenance": [
