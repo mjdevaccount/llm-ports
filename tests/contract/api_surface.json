@@ -801,6 +801,7 @@
   "PROSE_PATTERN",
   "SLOT",
   "belt",
+  "capped_pattern",
   "cited",
   "fill",
   "loose",
@@ -1019,6 +1020,7 @@
   "Generator",
   "Grader",
   "Grounder",
+  "GrounderUnavailable",
   "GroundingVerdict",
   "Health",
   "HealthState",
@@ -1124,6 +1126,7 @@
  ],
  "llm_ports.rag": [
   "chunking",
+  "cite",
   "fuse",
   "metrics",
   "retrieve"
@@ -1136,6 +1139,26 @@
   "content_hash",
   "max_chars_for_chunks",
   "should_ingest"
+ ],
+ "llm_ports.rag.cite": [
+  "CLAIM_RESERVED",
+  "CLAIM_TEXT_MAX",
+  "CallPath",
+  "CardCheck",
+  "GenerateCiter",
+  "MAX_CLAIMS",
+  "MAX_EVIDENCE",
+  "REASON_MAX",
+  "SchemaFor",
+  "TEXT_DESCRIPTION",
+  "TOP_RESERVED",
+  "Verified",
+  "VerifyStatus",
+  "citation_schema",
+  "cited",
+  "claims_of",
+  "default_retry_message",
+  "verify"
  ],
  "llm_ports.rag.fuse": [
   "DEGENERATE_SPREAD",

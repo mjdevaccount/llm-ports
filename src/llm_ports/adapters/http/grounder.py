@@ -23,17 +23,13 @@ from collections.abc import Sequence
 from typing import Any
 
 from llm_ports._extras import extra
-from llm_ports.ports import Chunk, Claim, GroundingVerdict
+from llm_ports.ports import Chunk, Claim, GrounderUnavailable, GroundingVerdict
 
 with extra("http"):
     import httpx
 
 _REASON_CAP = 300
 _BODY_EXCERPT = 120  # the sidecar's error body quoted in `GrounderUnavailable`
-
-
-class GrounderUnavailable(Exception):
-    """The sidecar did not answer with a verdict: a transport error, a non-200 or a malformed reply."""
 
 
 def payload(claim: Claim, spans: Sequence[Chunk]) -> dict[str, Any]:
