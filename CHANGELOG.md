@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `call.context.SessionHistory`, `sanitize_history`, `replay_block`, `HistoryBounds`: conversation history a
+  stateless endpoint needs resent, as a bounded per-session ring (sessions LRU-bounded) and as
+  client replay bounded per message, per turn count and in total, roles whitelisted (ADR-0046).
+- `call.tools.ApprovalStore`: a single-use, time-limited, size-bounded store for a tool
+  proposal awaiting a person, with `approval_staged` / `approval_missing` events carrying a token
+  prefix only (ADR-0046).
+
 ## [1.52.0] - 2026-12-01
 
 ### Added
