@@ -7,8 +7,6 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-## [1.43.0] - 2026-11-30
-
 ### Added
 
 - **`rag.cite`: a working `Citer`** (ADR-0040). `citation_schema(chunk_ids)` builds the strict
@@ -23,6 +21,11 @@ All notable changes to this project are documented here. The format is based on
 - `grounding.slots.capped_pattern(chars, n)`: a character class with its cap inside the pattern.
 - `ports.GrounderUnavailable`, the one exception the `Grounder` port names. `adapters.http`
   exports the same class.
+
+## [1.43.0] - 2026-11-30
+
+### Added
+
 - **`prompts.template_environment(loader=None)`**: the sandboxed Jinja2 environment packs render
   in, over any loader, so a consumer's templates that are not packs (a package directory, a
   string) render under the same rules.
