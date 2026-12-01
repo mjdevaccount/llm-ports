@@ -19,6 +19,8 @@ _SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 _DOTTED = re.compile(r"^[A-Za-z_][\w]*(\.[A-Za-z_]\w*)*[:.][A-Za-z_]\w*$")
 _TEMPLATE_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _GRADER_NAME = re.compile(r"^[A-Za-z_][\w]*$")
+#: An index-free output path as `call.graders.leaves` spells it with its indexes cut: `a`, `a.b`, `a[].b`, `[].a`.
+_OUTPUT_PATH = re.compile(r"^(?:(?:\[\])+\.)?[^.\[\]\s]+(?:\[\])*(?:\.[^.\[\]\s]+(?:\[\])*)*$")
 PRIMARY_TEMPLATE = "prompt"
 #: The manifest schema this library reads. A manifest declaring a newer one fails closed.
 SCHEMA_VERSION = 1
@@ -65,6 +67,10 @@ class PackManifest(BaseModel):
             that are not in `templates`: relative POSIX paths inside the pack directory, any
             extension (`partials/header.j2`, `rubric.md`). With `templates`, the closed set: no
             other file is ever rendered.
+        nullable: Index-free output paths (`items[].stop`) where the prompt makes None an answer
+            ("else null"). Read by `call.graders.schema_complete_by_pack`, so a dict reply's
+            honest null on such a field is not graded unanswered. Each path is a field the prompt
+            itself says may be null; a path the prompt does not name stays unanswered when None.
         schema_version: The manifest schema the pack is written to; only `SCHEMA_VERSION` loads.
 
     Raises:
@@ -84,6 +90,7 @@ class PackManifest(BaseModel):
     golden: str | None = None
     langfuse_label: str = Field("production", validation_alias=AliasChoices("langfuse_label", "label"))
     includes: list[str] = Field(default_factory=list)
+    nullable: list[str] = Field(default_factory=list)
     schema_version: int = SCHEMA_VERSION
 
     @field_validator("id")
@@ -135,6 +142,16 @@ class PackManifest(BaseModel):
                 raise ValueError(f"grader {item!r} is neither a name nor a dotted path")
         if len(set(v)) != len(v):
             raise ValueError(f"graders {v!r} name one grader twice")
+        return v
+
+    @field_validator("nullable")
+    @classmethod
+    def _nullable_paths(cls, v: list[str]) -> list[str]:
+        for path in v:
+            if not _OUTPUT_PATH.match(path):
+                raise ValueError(f"nullable {path!r} is not an index-free output path (`a`, `a.b`, `a[].b`)")
+        if len(set(v)) != len(v):
+            raise ValueError(f"nullable {v!r} names one path twice")
         return v
 
     @field_validator("schema_version")
