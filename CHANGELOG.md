@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `evals.calibration` gold replay:
+  - `score_replay(verdicts, gold, abstained=)` scores one replay of a labelled gold set case by case. It is `measured` only when every case reached a verdict or abstained, so it never reports a kappa on a subset. An unanswered case is `could_not_run`, never a fail; an abstention stays out of kappa and shows in `coverage`.
+  - `evidence(measured, measured_under=, current=)` reads a stored score as evidence about the configuration live now: `current`, `stale`, `none` or `unreadable` (a malformed score).
+  - `trust_from_evidence(ev, floors)` is trusted only on current evidence that clears every floor.
+  - New types `ReplayScore` (with `as_dict`) and `Evidence`. ADR-0042.
+
 ## [1.49.0] - 2026-12-01
 
 ### Added
