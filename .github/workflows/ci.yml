@@ -17,6 +17,7 @@
 #                ci-changelog-shipped; the clean merge of main after a release that renames [Unreleased])
 #   test         the one required check: green only when every job above is (changelog may skip:
 #                it runs on pull_request only)
+#   dependency-review   a PR adding a vulnerable dependency is red (via `test`)
 #   gitleaks / dup-code   ci-kit's reusable workflows, called the way every consumer calls them
 #
 # release.yml calls this whole workflow (`workflow_call`) before it builds anything to publish.
@@ -199,7 +200,7 @@ jobs:
   test:
     name: test
     if: always()
-    needs: [lint, types, pytest, test-lowest, core-only, build, docs, changelog]
+    needs: [lint, types, pytest, test-lowest, core-only, build, docs, changelog, dependency-review]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -218,6 +219,16 @@ jobs:
     permissions:
       contents: read
     uses: mjdevaccount/ci-kit/.github/workflows/changelog-shipped.yml@v1
+
+  # A PR that ADDS a dependency with a known vulnerability (moderate or worse, GitHub Advisory
+  # Database) is red: GitHub's dependency-review-action behind ci-kit's reusable. Renovate owns
+  # updates; this gates the other path in, a package added by hand. `test` needs it, so it is
+  # required on every PR; on a push or a release's workflow_call it passes with a notice (no diff).
+  # Reports as "dependency-review / review".
+  dependency-review:
+    permissions:
+      contents: read
+    uses: mjdevaccount/ci-kit/.github/workflows/dependency-review.yml@v1
 
   gitleaks:
     name: gitleaks (secret scan)
