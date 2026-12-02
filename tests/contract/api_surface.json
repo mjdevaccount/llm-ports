@@ -805,6 +805,7 @@
   "facts",
   "loose",
   "numbers",
+  "quotes",
   "retry_message",
   "slots"
  ],
@@ -855,6 +856,13 @@
   "shorten",
   "spelled",
   "uncited"
+ ],
+ "llm_ports.grounding.quotes": [
+  "Kept",
+  "QUOTE_ABSTAINS",
+  "keep_grounded",
+  "normalize",
+  "quote_abstain"
  ],
  "llm_ports.grounding.slots": [
   "ID",

@@ -15,6 +15,11 @@ All notable changes to this project are documented here. The format is based on
   `GATE_PREFIX`, the constant the gate now writes its reason with; `grounding_mode` (typed
   `GroundingMode`), `grounding_problems` and `by_grounding_mode` check a per-role grounding table
   for completeness. The tables stay with the consumer (ADR-0048).
+- `grounding.quotes`: `quote_abstain` keeps an extracted item only when its quote, whitespace-
+  normalised, is in the source and its value is in the quote by value (`ungrounded_quote`,
+  `no_value`, `ungrounded_value`); `keep_grounded` runs a consumer's check over the items, keeps
+  the grounded ones and counts every abstain by name, restatements under one key included
+  (ADR-0049).
 
 ## [1.53.0] - 2026-12-01
 
