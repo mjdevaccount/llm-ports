@@ -8,6 +8,8 @@
 - `rubric`: the four laws the deterministic graders (`call.graders`) encode, stated for a model:
   schema answered honestly, no number absent from the Input (`numbers.law_text`), no echo, grounded.
 - `verdict_label`: `pass`, `fail` or `could_not_run`.
+- `resolve_rules`, `judge_lines`, `render_rule`: a consumer's inference rules as data (an
+  `extends:` chain, drops, a duplicate id refused), rendered as the `rules=` lines `rubric` takes.
 - `JudgeLane`: schedules the judging of a drawn reply as a background task, off the caller's await
   path; its `start` is the body of a `call.Hooks.on_ok` hook. `Sample` is what one task judges.
 
@@ -35,6 +37,16 @@ from dataclasses import dataclass
 from typing import Any
 
 from llm_ports.call.roles import Role
+from llm_ports.evals._judge_rules import (
+    RULE_SECTIONS,
+    ReadRules,
+    RuleSet,
+    RulesInvalid,
+    code_checked,
+    judge_lines,
+    render_rule,
+    resolve_rules,
+)
 from llm_ports.grounding import numbers
 from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import Generated, JudgeVerdict
@@ -393,15 +405,23 @@ def _err(exc: Exception) -> str:
 
 
 __all__ = [
+    "RULE_SECTIONS",
     "SCHEMA_CAP",
     "SYSTEM_CAP",
     "Eligible",
     "JudgeLane",
     "JudgeRun",
+    "ReadRules",
+    "RuleSet",
+    "RulesInvalid",
     "Sample",
     "Seen",
+    "code_checked",
     "judge_input",
+    "judge_lines",
+    "render_rule",
     "reply_text",
+    "resolve_rules",
     "rubric",
     "sample_key",
     "schema_of",

@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.55.0] - 2026-12-02
+
+### Added
+
+- `evals.judge.resolve_rules`, `judge_lines`, `render_rule`, `code_checked`, `RulesInvalid`: a
+  consumer's judge rules as data, resolved over an `extends:` chain with drops; a duplicate id, a cycle and a drop
+  of nothing are refused naming the document; code-checked rules and fixtures never reach the
+  rubric (ADR-0047).
+
 ## [1.54.0] - 2026-12-01
 
 ### Added
