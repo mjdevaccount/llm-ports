@@ -100,6 +100,9 @@ agent-sdk = ["claude-agent-sdk>=0.2.189"]
 serve = ["fastapi>=0.115"]
 # `adapters.rapidfuzz` (rubric echo: is a line the prompt talking rather than a finding?).
 fuzzy = ["rapidfuzz>=3"]
+# `adapters.numpy_knn` (exact cosine nearest neighbours for the `rag.metrics` parity gate). Not in
+# `all`: numpy is the stack a caller that only calls models never needs.
+knn = ["numpy>=2.0"]
 # Every extra but `lettucedetect` (its model weighs hundreds of MB) and the `forecast` four (the
 # numpy/scipy/pandas stack, which a caller that only calls models never needs).
 all = ["llm-ports[pydantic-ai,http,evals,prices,langfuse,otel,sql,gepa,market,mcp,fuzzy]"]
@@ -135,6 +138,7 @@ dev = [
     "pre-commit>=4.7",
     "import-linter>=2.15",
     "pytest-examples>=0.0.18",
+    "numpy>=2.0",
     "scoringrules>=0.11",
     "scikit-learn>=1.9",
     "venn-abers>=1.5.4",
@@ -267,6 +271,7 @@ modules = [
     "llm_ports.adapters.litellm_proxy",
     "llm_ports.adapters.mcp",
     "llm_ports.adapters.mlflow",
+    "llm_ports.adapters.numpy_knn",
     "llm_ports.adapters.optuna",
     "llm_ports.adapters.otel",
     "llm_ports.adapters.pluggy",

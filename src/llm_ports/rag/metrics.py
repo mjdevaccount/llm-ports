@@ -5,10 +5,17 @@ Example:
     hit_at_k(relevant, ranked, 8), reciprocal_rank(relevant, ranked)
     agree_at_k(old_ranked, new_ranked, 10)  # Jaccard of the two top-k sets
     clears(new_hit10, old_hit10, tolerance=0.05)  # a parity gate: new >= old - tolerance
+    parity_scores([(query_id, old_ranked, new_ranked), ...], ks=(5, 10))  # two spaces, one table
 
 Pure. `relevant` is an any-of set: one relevant id in the top k is a hit, and the reciprocal rank
 is of the first relevant id. Averages are the caller's (`mean`), so a per-query row stays
 inspectable.
+
+The parity gate compares two embedding spaces with no text query: each query is an item of the
+corpus itself, its relevant set is its own group (the other chunks of the same document), and each
+space ranks the k nearest OTHER items. `parity_scores` turns those rankings into one table, and
+`clears` judges it. The exact ranking over an in-memory matrix is `adapters.numpy_knn`
+(extra `[knn]`). Rationale: ADR-0050.
 """
 
 from __future__ import annotations
@@ -63,4 +70,31 @@ def clears(new: float, baseline: float, *, tolerance: float, places: int = 4) ->
     return new >= round(baseline - tolerance, places)
 
 
-__all__ = ["agree_at_k", "clears", "first_rank", "hit_at_k", "mean", "reciprocal_rank"]
+def parity_scores(
+    rows: Iterable[tuple[str, Sequence[str], Sequence[str]]], ks: Sequence[int] = (5, 10), *, places: int = 4
+) -> dict[str, float]:
+    """Score two spaces' rankings of the same queries.
+
+    Args:
+        rows: One `(query group id, old-space ranked group ids, new-space ranked group ids)` per
+            query. The query's own group is its relevant set.
+        ks: The cut-offs to report.
+        places: Each metric is rounded to this many decimals, the precision `clears` compares at.
+
+    Returns:
+        `old_hit{k}` and `new_hit{k}` (share of queries whose top k holds their own group) and
+        `agree{k}` (mean Jaccard of the two spaces' top-k sets), for each k.
+
+    Raises:
+        ValueError: On no rows (`mean`): a gate over zero queries is undefined, not 0.
+    """
+    table = list(rows)
+    out: dict[str, float] = {}
+    for k in ks:
+        out[f"old_hit{k}"] = mean(hit_at_k({q}, old, k) for q, old, _ in table)
+        out[f"new_hit{k}"] = mean(hit_at_k({q}, new, k) for q, _, new in table)
+        out[f"agree{k}"] = mean(agree_at_k(old, new, k) for _, old, new in table)
+    return {key: round(v, places) for key, v in out.items()}
+
+
+__all__ = ["agree_at_k", "clears", "first_rank", "hit_at_k", "mean", "parity_scores", "reciprocal_rank"]

@@ -2347,6 +2347,9 @@ http = [
     { name = "httpx" },
     { name = "tenacity" },
 ]
+knn = [
+    { name = "numpy" },
+]
 langfuse = [
     { name = "langfuse" },
 ]
@@ -2421,6 +2424,7 @@ dev = [
     { name = "mcp" },
     { name = "mlflow" },
     { name = "mlflow-skinny" },
+    { name = "numpy" },
     { name = "opentelemetry-sdk" },
     { name = "opentelemetry-semantic-conventions" },
     { name = "optuna" },
@@ -2476,6 +2480,7 @@ requires-dist = [
     { name = "llm-ports", extras = ["scoringrules", "sklearn", "venn-abers", "river", "optuna"], marker = "extra == 'forecast'" },
     { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.3" },
     { name = "mlflow-skinny", marker = "extra == 'mlflow'", specifier = ">=3.18,<4" },
+    { name = "numpy", marker = "extra == 'knn'", specifier = ">=2.0" },
     { name = "opentelemetry-api", marker = "extra == 'otel'", specifier = ">=1.30" },
     { name = "opentelemetry-semantic-conventions", marker = "extra == 'otel'", specifier = ">=0.58b0" },
     { name = "optuna", marker = "extra == 'optuna'", specifier = ">=4.0" },
@@ -2498,7 +2503,7 @@ requires-dist = [
     { name = "tenacity", marker = "extra == 'pydantic-ai'", specifier = ">=9" },
     { name = "venn-abers", marker = "extra == 'venn-abers'", specifier = ">=1.5.4" },
 ]
-provides-extras = ["pydantic-ai", "http", "evals", "prices", "lettucedetect", "langfuse", "otel", "sql", "scoringrules", "sklearn", "venn-abers", "river", "optuna", "forecast", "optuna-dashboard", "gepa", "mlflow", "market", "mcp", "agent-sdk", "serve", "fuzzy", "all"]
+provides-extras = ["pydantic-ai", "http", "evals", "prices", "lettucedetect", "langfuse", "otel", "sql", "scoringrules", "sklearn", "venn-abers", "river", "optuna", "forecast", "optuna-dashboard", "gepa", "mlflow", "market", "mcp", "agent-sdk", "serve", "fuzzy", "knn", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2517,6 +2522,7 @@ dev = [
     { name = "mcp", specifier = ">=2.3" },
     { name = "mlflow", specifier = ">=3.18,<4" },
     { name = "mlflow-skinny", specifier = ">=3.18,<4" },
+    { name = "numpy", specifier = ">=2.0" },
     { name = "opentelemetry-sdk", specifier = ">=1.30" },
     { name = "opentelemetry-semantic-conventions", specifier = ">=0.58b0" },
     { name = "optuna", specifier = ">=4.0" },

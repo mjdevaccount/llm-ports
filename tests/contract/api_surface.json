@@ -221,6 +221,9 @@
   "MAX_MODEL_JSON",
   "MlflowModelRegistry"
  ],
+ "llm_ports.adapters.numpy_knn": [
+  "exact_neighbours"
+ ],
  "llm_ports.adapters.optuna": [
   "ABSTAIN_P",
   "APPEND_RETRIES",
@@ -1287,6 +1290,7 @@
   "first_rank",
   "hit_at_k",
   "mean",
+  "parity_scores",
   "reciprocal_rank"
  ],
  "llm_ports.rag.retrieve": [

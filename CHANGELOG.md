@@ -20,6 +20,10 @@ All notable changes to this project are documented here. The format is based on
   `no_value`, `ungrounded_value`); `keep_grounded` runs a consumer's check over the items, keeps
   the grounded ones and counts every abstain by name, restatements under one key included
   (ADR-0049).
+- `rag.metrics.parity_scores`: two embedding spaces' rankings of the same chunk-as-query rows
+  scored to `old_hit{k}`, `new_hit{k}` and `agree{k}`, judged with `clears`; and
+  `adapters.numpy_knn.exact_neighbours` (new extra `[knn]`, not in `all`): exact cosine
+  neighbours, self excluded, ties on row order, normalised in place (ADR-0050).
 
 ## [1.53.0] - 2026-12-01
 
