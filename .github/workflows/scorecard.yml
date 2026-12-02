@@ -1,6 +1,7 @@
 # OpenSSF Scorecard on the default branch (ci-kit's reusable scorecard.yml): each failing check
 # (pinned dependencies, token permissions, branch protection, SAST, signed releases, ...) lands as
-# a code-scanning alert under category `scorecard`, so a regression is an OPEN ALERT on the
+# a code-scanning alert under the categories its SARIF names (supply-chain/online-scm, /local,
+# /branch-protection), so a regression is an OPEN ALERT on the
 # Security tab, counted by the estate's gh-security row (local-mcp scripts/gh_security_alerts.py).
 #
 # WATCHED FROM OUTSIDE: local-mcp scripts/ci-schedule-audit.py's REGISTRY row for this file (the
