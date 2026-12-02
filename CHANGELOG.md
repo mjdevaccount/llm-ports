@@ -7,6 +7,26 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.56.0] - 2026-12-02
+
+### Added
+
+- `call.roles`: per-role declarations checked against the registered roles. `shadow_gates`,
+  `shadow_problems` and `enforced` hold a consumer's shadow-gate table apart from `Role.gates`;
+  `refused` says whether a reply (or a raised failure) is an acceptance-gate refusal, matching
+  `GATE_PREFIX`, the constant the gate now writes its reason with; `grounding_mode` (typed
+  `GroundingMode`), `grounding_problems` and `by_grounding_mode` check a per-role grounding table
+  for completeness. The tables stay with the consumer (ADR-0048).
+- `grounding.quotes`: `quote_abstain` keeps an extracted item only when its quote, whitespace-
+  normalised, is in the source and its value is in the quote by value (`ungrounded_quote`,
+  `no_value`, `ungrounded_value`); `keep_grounded` runs a consumer's check over the items, keeps
+  the grounded ones and counts every abstain by name, restatements under one key included
+  (ADR-0049).
+- `rag.metrics.parity_scores`: two embedding spaces' rankings of the same chunk-as-query rows
+  scored to `old_hit{k}`, `new_hit{k}` and `agree{k}`, judged with `clears`; and
+  `adapters.numpy_knn.exact_neighbours` (new extra `[knn]`, not in `all`): exact cosine
+  neighbours, self excluded, ties on row order, normalised in place (ADR-0050).
+
 ## [1.55.0] - 2026-12-02
 
 ### Added

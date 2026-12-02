@@ -57,6 +57,7 @@ ADAPTERS = {
     "llm_ports.adapters.langfuse": ("langfuse", "langfuse"),
     "llm_ports.adapters.mcp": ("mcp", "mcp"),
     "llm_ports.adapters.mlflow": ("mlflow", "mlflow"),
+    "llm_ports.adapters.numpy_knn": ("knn", "numpy"),
     "llm_ports.adapters.optuna": ("optuna", "optuna"),
     "llm_ports.adapters.otel": ("otel", "opentelemetry"),
     "llm_ports.adapters.pluggy": ("market", "pluggy"),

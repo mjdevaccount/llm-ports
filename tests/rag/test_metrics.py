@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from llm_ports.rag.metrics import agree_at_k, clears, first_rank, hit_at_k, mean, reciprocal_rank
+from llm_ports.rag.metrics import agree_at_k, clears, first_rank, hit_at_k, mean, parity_scores, reciprocal_rank
 
 RANKED = ["d1", "d2", "d3", "d4", "d5"]
 
@@ -55,3 +55,24 @@ def test_clears_rounds_the_floor_so_a_reported_metric_compares_as_written() -> N
     assert clears(0.4505, 0.5006, tolerance=0.05) is False
     assert clears(0.85, 0.9, tolerance=0.05) is True and clears(0.8499, 0.9, tolerance=0.05) is False
     assert clears(0.95, 0.9, tolerance=0.0) is True and clears(0.89, 0.9, tolerance=0.0) is False
+
+
+def test_parity_scores_reads_the_query_group_as_relevant() -> None:
+    rows = [
+        ("a", ["a", "x"], ["x", "a"]),
+        ("b", ["x", "y"], ["b", "y"]),
+    ]
+    got = parity_scores(rows, ks=(1, 2))
+    assert got == {
+        "old_hit1": 0.5,
+        "new_hit1": 0.5,
+        "agree1": 0.0,
+        "old_hit2": 0.5,
+        "new_hit2": 1.0,
+        "agree2": round((1.0 + 1 / 3) / 2, 4),
+    }
+
+
+def test_parity_scores_over_no_queries_is_undefined() -> None:
+    with pytest.raises(ValueError, match="no values"):
+        parity_scores([])

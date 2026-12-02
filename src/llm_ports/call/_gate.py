@@ -34,6 +34,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from llm_ports.call._declarations import GATE_PREFIX
 from llm_ports.call.graders import GRADERS, CallGrader, CallScore, score_one
 from llm_ports.call.roles import Role
 from llm_ports.ports import Generated, RetryMessage, Validator, failure
@@ -173,7 +174,7 @@ def refused[T](role: Role, res: Generated[T]) -> Generated[T]:
     ]
     if not bad:
         return res
-    reason = ("gate: " + "; ".join(map(str, bad)))[:REASON_MAX]
+    reason = (f"{GATE_PREFIX} " + "; ".join(map(str, bad)))[:REASON_MAX]
     return replace(
         res,
         value=None,

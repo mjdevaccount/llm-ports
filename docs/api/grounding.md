@@ -31,3 +31,9 @@
 ::: llm_ports.grounding.claims
     options:
       show_root_heading: false
+
+## `llm_ports.grounding.quotes`
+
+::: llm_ports.grounding.quotes
+    options:
+      show_root_heading: false

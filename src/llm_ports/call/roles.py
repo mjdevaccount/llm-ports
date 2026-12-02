@@ -33,6 +33,9 @@ Invariants:
     - A model id is written once: a schema 2 tier names a model key, and `[models.<key>] id` is
       the only place the wire string lives.
 
+The per-role declarations a consumer keeps beside its roles (shadow gates, grounding modes) and
+the checks that hold them against the registered roles are re-exported here (ADR-0048).
+
 Rationale: ADR-0022.
 """
 
@@ -49,6 +52,20 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, ClassVar
 
+from llm_ports.call._declarations import (
+    GATE_PREFIX,
+    GROUNDING_MODES,
+    GatedRole,
+    GroundingMode,
+    OutcomeLike,
+    by_grounding_mode,
+    enforced,
+    grounding_mode,
+    grounding_problems,
+    refused,
+    shadow_gates,
+    shadow_problems,
+)
 from llm_ports.call._frozen import freeze
 from llm_ports.call.context import ContextMode, TrimPolicy
 from llm_ports.call.models import (
@@ -542,4 +559,24 @@ class Role:
         return out
 
 
-__all__ = ["MAPPING_SOURCE", "SCHEMA_VERSIONS", "LadderCheck", "Role", "Tier", "TierTable", "load_tiers"]
+__all__ = [
+    "GATE_PREFIX",
+    "GROUNDING_MODES",
+    "MAPPING_SOURCE",
+    "SCHEMA_VERSIONS",
+    "GatedRole",
+    "GroundingMode",
+    "LadderCheck",
+    "OutcomeLike",
+    "Role",
+    "Tier",
+    "TierTable",
+    "by_grounding_mode",
+    "enforced",
+    "grounding_mode",
+    "grounding_problems",
+    "load_tiers",
+    "refused",
+    "shadow_gates",
+    "shadow_problems",
+]

@@ -170,3 +170,9 @@
 ::: llm_ports.adapters.claude_agent_sdk
     options:
       show_root_heading: false
+
+## `llm_ports.adapters.numpy_knn`
+
+::: llm_ports.adapters.numpy_knn
+    options:
+      show_root_heading: false

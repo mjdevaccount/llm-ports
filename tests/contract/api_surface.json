@@ -221,6 +221,9 @@
   "MAX_MODEL_JSON",
   "MlflowModelRegistry"
  ],
+ "llm_ports.adapters.numpy_knn": [
+  "exact_neighbours"
+ ],
  "llm_ports.adapters.optuna": [
   "ABSTAIN_P",
   "APPEND_RETRIES",
@@ -511,13 +514,25 @@
   "WirePolicy"
  ],
  "llm_ports.call.roles": [
+  "GATE_PREFIX",
+  "GROUNDING_MODES",
+  "GatedRole",
+  "GroundingMode",
   "LadderCheck",
   "MAPPING_SOURCE",
+  "OutcomeLike",
   "Role",
   "SCHEMA_VERSIONS",
   "Tier",
   "TierTable",
-  "load_tiers"
+  "by_grounding_mode",
+  "enforced",
+  "grounding_mode",
+  "grounding_problems",
+  "load_tiers",
+  "refused",
+  "shadow_gates",
+  "shadow_problems"
  ],
  "llm_ports.call.schema": [
   "ANALYSIS_KEY",
@@ -810,6 +825,7 @@
   "facts",
   "loose",
   "numbers",
+  "quotes",
   "retry_message",
   "slots"
  ],
@@ -860,6 +876,13 @@
   "shorten",
   "spelled",
   "uncited"
+ ],
+ "llm_ports.grounding.quotes": [
+  "Kept",
+  "QUOTE_ABSTAINS",
+  "keep_grounded",
+  "normalize",
+  "quote_abstain"
  ],
  "llm_ports.grounding.slots": [
   "ID",
@@ -1284,6 +1307,7 @@
   "first_rank",
   "hit_at_k",
   "mean",
+  "parity_scores",
   "reciprocal_rank"
  ],
  "llm_ports.rag.retrieve": [
