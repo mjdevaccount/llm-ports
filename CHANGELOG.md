@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.56.0] - 2026-12-02
+
 ### Added
 
 - `call.roles`: per-role declarations checked against the registered roles. `shadow_gates`,
@@ -24,6 +26,26 @@ All notable changes to this project are documented here. The format is based on
   scored to `old_hit{k}`, `new_hit{k}` and `agree{k}`, judged with `clears`; and
   `adapters.numpy_knn.exact_neighbours` (new extra `[knn]`, not in `all`): exact cosine
   neighbours, self excluded, ties on row order, normalised in place (ADR-0050).
+
+## [1.55.0] - 2026-12-02
+
+### Added
+
+- `evals.judge.resolve_rules`, `judge_lines`, `render_rule`, `code_checked`, `RulesInvalid`: a
+  consumer's judge rules as data, resolved over an `extends:` chain with drops; a duplicate id, a cycle and a drop
+  of nothing are refused naming the document; code-checked rules and fixtures never reach the
+  rubric (ADR-0047).
+
+## [1.54.0] - 2026-12-01
+
+### Added
+
+- `call.context.SessionHistory`, `sanitize_history`, `replay_block`, `HistoryBounds`: conversation history a
+  stateless endpoint needs resent, as a bounded per-session ring (sessions LRU-bounded) and as
+  client replay bounded per message, per turn count and in total, roles whitelisted (ADR-0046).
+- `call.tools.ApprovalStore`: a single-use, time-limited, size-bounded store for a tool
+  proposal awaiting a person, with `approval_staged` / `approval_missing` events carrying a token
+  prefix only (ADR-0046).
 
 ## [1.53.0] - 2026-12-01
 

@@ -10,10 +10,12 @@ the history with `trim`.
   budget are cut in the middle (`cut_middle`); then whole turns are dropped oldest-first between
   `keep_first` and `keep_last`, never splitting a tool call from its result. The system prompt is
   never cut.
+- History a stateless endpoint needs resent: `SessionHistory` (a bounded per-session ring) and
+  client replay (`sanitize_history` bounds and whitelists it, `replay_block` renders it as data).
 - A cache hint is a request, not a guarantee (`cache_plan`); `Usage.cache_read` on the result is
   the proof.
 
-Rationale: ADR-0024.
+Rationale: ADR-0024, ADR-0046.
 """
 
 from __future__ import annotations
@@ -23,6 +25,15 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
+from llm_ports.call._history import (
+    REPLAY_FOOTER,
+    REPLAY_HEADER,
+    HistoryBounds,
+    SessionHistory,
+    Turn,
+    replay_block,
+    sanitize_history,
+)
 from llm_ports.call.models import ModelInfo
 from llm_ports.ports import OMITTED_MARKER, CallWarning, Counted, Message, Part
 from llm_ports.prompts import Pack
@@ -258,14 +269,21 @@ def volatile_system(pack: Pack, contexts: Sequence[Mapping[str, Any]], *, templa
 
 
 __all__ = [
+    "REPLAY_FOOTER",
+    "REPLAY_HEADER",
     "Budget",
     "ContextMode",
     "Fit",
+    "HistoryBounds",
+    "SessionHistory",
     "TrimPolicy",
     "Trimmed",
+    "Turn",
     "cache_plan",
     "cut_middle",
     "fit",
+    "replay_block",
+    "sanitize_history",
     "trim",
     "volatile_system",
 ]

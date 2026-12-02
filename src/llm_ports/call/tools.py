@@ -5,6 +5,9 @@ whichever runtime calls it: the `Chat` port, an MCP server (`adapters.mcp`), the
 (`adapters.claude_agent_sdk`). Each of them dispatches through `run_tool`, so the bounds and the
 failure shape cannot differ between runtimes.
 
+A tool whose write needs a person's yes stages it in an `ApprovalStore` (single-use, time-limited
+tokens) and returns the token; the consumer pops it on approval.
+
 Invariants:
     - `run_tool` never raises (only cancellation propagates): a handler that raises, times out or
       returns something other than a `ToolOutput` becomes an `is_error` output the model can read.
@@ -14,7 +17,7 @@ Invariants:
     - The call hook fires exactly once per call, after the cut. A hook that raises is logged and
       ignored: telemetry never fails the call it observes.
 
-Rationale: ADR-0033.
+Rationale: ADR-0033, ADR-0046.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 from xml.sax.saxutils import quoteattr
 
+from llm_ports.call._approvals import TOKEN_PREFIX, ApprovalStore
 from llm_ports.call.context import cut_middle
 from llm_ports.ports import Tool, ToolOutput
 
@@ -153,4 +157,13 @@ def sent_text(tool: Tool, run: ToolRun, *, mark: bool) -> str:
     return mark_untrusted(tool.name, run.output.content) if mark and tool.untrusted_output else run.output.content
 
 
-__all__ = ["ToolHook", "ToolRun", "distinct", "mark_untrusted", "run_tool", "sent_text"]
+__all__ = [
+    "TOKEN_PREFIX",
+    "ApprovalStore",
+    "ToolHook",
+    "ToolRun",
+    "distinct",
+    "mark_untrusted",
+    "run_tool",
+    "sent_text",
+]
