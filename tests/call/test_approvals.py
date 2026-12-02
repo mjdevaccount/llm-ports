@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from llm_ports.call.tools import TOKEN_PREFIX, ApprovalStore
+from tests.market._events import Events as _Events
 
 
 class _Clock:
@@ -17,14 +18,6 @@ class _Clock:
 
     def __call__(self) -> float:
         return self.t
-
-
-class _Events:
-    def __init__(self) -> None:
-        self.seen: list[tuple[int, str, dict[str, Any]]] = []
-
-    def __call__(self, level: int, event: str, fields: Mapping[str, Any]) -> None:
-        self.seen.append((level, event, dict(fields)))
 
 
 def test_stage_then_pop_returns_the_payload_once() -> None:
