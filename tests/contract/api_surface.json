@@ -430,11 +430,18 @@
   "Budget",
   "ContextMode",
   "Fit",
+  "HistoryBounds",
+  "REPLAY_FOOTER",
+  "REPLAY_HEADER",
+  "SessionHistory",
   "TrimPolicy",
   "Trimmed",
+  "Turn",
   "cache_plan",
   "cut_middle",
   "fit",
+  "replay_block",
+  "sanitize_history",
   "trim",
   "volatile_system"
  ],
@@ -521,6 +528,8 @@
   "without_analysis"
  ],
  "llm_ports.call.tools": [
+  "ApprovalStore",
+  "TOKEN_PREFIX",
   "ToolHook",
   "ToolRun",
   "distinct",
