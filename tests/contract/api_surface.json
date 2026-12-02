@@ -504,13 +504,25 @@
   "WirePolicy"
  ],
  "llm_ports.call.roles": [
+  "GATE_PREFIX",
+  "GROUNDING_MODES",
+  "GatedRole",
+  "GroundingMode",
   "LadderCheck",
   "MAPPING_SOURCE",
+  "OutcomeLike",
   "Role",
   "SCHEMA_VERSIONS",
   "Tier",
   "TierTable",
-  "load_tiers"
+  "by_grounding_mode",
+  "enforced",
+  "grounding_mode",
+  "grounding_problems",
+  "load_tiers",
+  "refused",
+  "shadow_gates",
+  "shadow_problems"
  ],
  "llm_ports.call.schema": [
   "ANALYSIS_KEY",

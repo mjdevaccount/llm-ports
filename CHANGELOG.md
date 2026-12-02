@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `call.roles`: per-role declarations checked against the registered roles. `shadow_gates`,
+  `shadow_problems` and `enforced` hold a consumer's shadow-gate table apart from `Role.gates`;
+  `refused` says whether a reply (or a raised failure) is an acceptance-gate refusal, matching
+  `GATE_PREFIX`, the constant the gate now writes its reason with; `grounding_mode` (typed
+  `GroundingMode`), `grounding_problems` and `by_grounding_mode` check a per-role grounding table
+  for completeness. The tables stay with the consumer (ADR-0048).
+
 ## [1.53.0] - 2026-12-01
 
 ### Added
