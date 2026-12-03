@@ -32,8 +32,8 @@ A major: the removals 1.63.0 and 1.64.0 announced. Every other public name is un
   re-exports `hookimpl`, `PluginLoadError` and `PluginStage`.
 - Plugins load in the order of `builtins` (no longer sorted). Two built-ins with one name, or one
   plugin object handed in under two names, raise `duplicate`, found before any plugin loads (a
-  strict load leaves the registry untouched); so do two packs whose `market_actions()` return the
-  same `ActionRegistry`. A `None` placeholder is no repeated object: each fails as `pending`. A hook is checked with `inspect`: no callable hook,
+  strict load leaves the registry untouched). Two packs whose `market_actions()` return the same
+  `ActionRegistry` are a `duplicate` too, found when the second is built, in load order. A `None` placeholder is no repeated object: each fails as `pending`. A hook is checked with `inspect`: no callable hook,
   or a lookup that raises, is `pending`; a coroutine or generator function (an async `__call__`
   or a `functools.partial` of one included, refused before it is called), or a signature whose parameters are not exactly the loader's arguments (no extra
   defaulted parameter, no `*args` or `**kwargs`, nothing positional-only), is `register`; a
