@@ -10,6 +10,8 @@ raises `DuplicateAction`, `load_packs` raises by default, and a never-read `Gate
 Amended by ADR-0056: decision 5 is deprecated. A pack from another distribution reaches the
 scheduler's process through the host's own pack loader, which hands it to `load_packs` as a
 built-in; reading the `llm_ports.market` group warns, and the next major reads no group.
+Amended by ADR-0057 (2.0.0): decision 5 is removed. `load_packs` lives in `llm_ports.market`,
+takes built-ins only and checks a hook with `inspect`; pluggy and the `[market]` extra are gone.
 
 ## Context and problem statement
 

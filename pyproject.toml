@@ -1,6 +1,6 @@
 [project]
 name = "llm-ports"
-version = "1.64.0"
+version = "2.0.0"
 description = "Thin Protocols for LLM work (Generator, Embedder, Reranker, Tracer, PromptSource, Judge, ...) and the one call path around them: roles from a tier table, prompt packs with a frozen content sha, per-call graders, named outcomes. Frameworks live behind the ports; pydantic-ai is the first adapter."
 readme = "README.md"
 license = "MIT"
@@ -337,6 +337,8 @@ ignore_decorators = [
     "@hookimpl", "@*.action", "@pytest.fixture",
 ]
 ignore_names = [
+    # the hook names the plugin loaders look up by name (`call.plugins`, `market.load_packs`)
+    "register_providers", "market_actions",
     # `BuildDeps` placeholders the resilience and result-contract rows read
     "limiter", "pricer",
     "propose_new_texts", "date_from", "date_to", "question", "extras", "model_config", "create_score",

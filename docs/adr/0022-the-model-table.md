@@ -8,6 +8,8 @@ date: 2026-11-11
 Decided in the release after 1.22.0. Amends ADR-0018 (duplicate declarations, pack loading).
 Amended by ADR-0056: in decision 7, reading either installed group is deprecated (it warns), and
 the next major takes built-ins only.
+Amended by ADR-0057 (2.0.0): decision 7 holds for built-ins only. No group is read, there is no pin
+and no `import` stage, load order is the caller's, and the hook check is `inspect`, not pluggy.
 
 ## Context and problem statement
 

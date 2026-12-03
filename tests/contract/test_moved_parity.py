@@ -2,15 +2,14 @@
 
 `llm_ports.learn` and `llm_ports.forecast` moved to groundwork: the fit side to `learn-kit`
 (`learn_kit`), the scoring side to `honesty-stats` (`honesty_stats`). llm-ports keeps its copies
-until 2.0, because its core (`evals`, `adapters.langfuse.labels`) speaks their
+because its core (`evals`, `adapters.langfuse.labels`, `adapters.gepa`) speaks their
 types, and neither package can be a requirement here: both load numpy (the `core-only` job forbids
 it) and neither is on PyPI (which refuses a direct-reference requirement).
 
 Two copies of one thing drift. This module is the witness: every public name of a frozen module
 exists at its new home, and the same inputs give the same outputs on both sides. A red here means
 one side changed: port the fix, or record the divergence in the CHANGELOG on purpose. The fitting
-adapters and the MLflow adapter are no copies since 1.64.0 but re-exports (`tests/adapters/test_moved_ml.py`,
-`tests/adapters/test_mlflow.py`).
+adapters and the MLflow adapter left in 2.0.0; they live only in learn-kit.
 """
 
 from __future__ import annotations

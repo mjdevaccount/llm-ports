@@ -13,7 +13,7 @@ from llm_ports.call.models import ModelInfo, ProviderSpec, TableInvalid
 from llm_ports.call.providers import Backends, BuildDeps, Built, DuplicateProvider, Loaded, ProviderRegistry, build
 from llm_ports.ports import Health
 from llm_ports.testing import StubGenerator
-from tests.adapters.provider_plugins.kinds import Kind
+from tests.call.provider_plugins.kinds import Kind
 from tests.call.test_table_v2 import V2, _raw
 from tests.conftest import TABLE
 from tests.market._events import Events
@@ -210,7 +210,7 @@ def test_reranker_lookup_reaches_a_kind_that_builds_one() -> None:
 def test_the_registry_refuses_a_duplicate_a_non_factory_and_a_late_add() -> None:
     reg = ProviderRegistry([Kind("a")])
     assert reg.plugin_of("a") == "caller" and not reg.frozen
-    assert reg.loaded == Loaded(providers.ENTRY_POINT_GROUP, ("caller",), {"caller": "caller"})
+    assert reg.loaded == Loaded(providers.GROUP, ("caller",), {"caller": "caller"})
     with pytest.raises(DuplicateProvider, match="'a' registered by both 'caller' and 'other'"):
         reg.add(Kind("a"), plugin="other")
     with pytest.raises(TypeError, match="not a ProviderFactory"):
@@ -227,7 +227,7 @@ def test_the_registry_refuses_a_duplicate_a_non_factory_and_a_late_add() -> None
 def test_build_reports_the_registry_that_loaded_the_kinds() -> None:
     reg = ProviderRegistry()
     reg.add(Kind("openai_compatible"), plugin="core")
-    reg.freeze(Loaded(providers.ENTRY_POINT_GROUP, ("core",), {"core": "builtin"}))
+    reg.freeze(Loaded(providers.GROUP, ("core",), {"core": "builtin"}))
     events = Events()
     backends = _build(reg, on_event=events)
     assert backends.loaded.origin == {"core": "builtin"}

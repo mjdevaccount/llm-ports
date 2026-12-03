@@ -180,3 +180,15 @@ def packs_loaded(loads: Iterable[PackLoad]) -> Loaded:
 def failed(loads: Iterable[PackLoad]) -> tuple[PackLoad, ...]:
     """The loads that failed (a blocked pack is a decision, not a failure)."""
     return tuple(load for load in loads if load.outcome == "failed")
+
+
+__all__ = [
+    "GROUP",
+    "PackLoad",
+    "PackLoadError",
+    "PackOutcome",
+    "PackStage",
+    "failed",
+    "load_packs",
+    "packs_loaded",
+]

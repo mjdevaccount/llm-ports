@@ -97,19 +97,15 @@ whose action later comes back stays disabled with nothing saying why.
 
 ## Producers from another distribution
 
-A pack from another distribution reaches the scheduler's process through the host's own pack
-loader (the one that checks a manifest, an allow-list and reports what loaded), and the host hands
-each pack module to `load_packs(registry, builtins=[(name, module), ...], entry_points=())`. That is
-the only path the next major keeps (ADR-0056).
-
-Finding packs through the `llm_ports.market` entry-point group is **deprecated**: when `load_packs`
-reads the installed group (`entry_points` left as None) and finds an entry point, it warns
-`DeprecationWarning` and still loads it. The deprecated form, for reference (install
-`llm-ports[market]`):
+A pack is any module or object with a `market_actions()` function that returns the pack's own
+`ActionRegistry`. Nothing is discovered: the host process imports each pack (one from another
+distribution reaches it through the host's own plugin loader, the one that checks a manifest, an
+allow-list and reports what loaded) and hands it to `load_packs` as a `(name, pack)` built-in
+(ADR-0057).
 
 ```{.python test="skip"}
 # reports_pkg/market.py
-from llm_ports.adapters.pluggy import hookimpl
+from llm_ports.market import ActionRegistry, hookimpl
 
 PACK = ActionRegistry("reports")
 
@@ -118,27 +114,25 @@ def market_actions() -> ActionRegistry:
     return PACK
 ```
 
-```toml
-[project.entry-points."llm_ports.market"]
-reports = "reports_pkg.market"
+```{.python test="skip"}
+import reports_pkg.market
+
+loads = load_packs(registry, builtins=[("reports", reports_pkg.market)])
 ```
 
-The scheduler's process calls `adapters.pluggy.load_packs(registry, builtins=..., entry_points=())`
-once at boot, and the load freezes `registry` when it finishes, so declare the process's own
-actions before it (or pass them as `builtins`). Built-ins register first, in the order given.
-On the deprecated path (`entry_points` left as None), entry points follow, sorted by name, and
-`pin` selects among them: the value of your pin setting (`PACKS_PIN_ENV`, `LLM_PORTS_PLUGINS`, by
-convention; the library reads no environment), where None loads everything installed, `""` the
-built-ins only, `"a,b"` exactly those, and a pinned name that is not installed raises.
+The scheduler's process calls `load_packs` once at boot, and the load freezes `registry` when it
+finishes, so declare the process's own actions before it (or pass them as `builtins`). Packs load
+in the order given; `block` names packs to skip, recorded as `blocked`. `hookimpl` is an identity
+marker: the loader finds the hook by its name and checks that it is a plain function that takes
+no argument.
 
 `load_packs` raises `PackLoadError` on the first pack that fails, naming the group, the pack and
-the stage (`import`, `register`, `hook`, `duplicate`, `pin`, `pending`), so a missing producer
-stops the boot. `load_packs(..., strict=False)` records each pack as a `PackLoad` instead (`ok`,
-`failed` with its stage, or `blocked`) for a diagnostic, and leaves the registry open. Each failure
-emits `market_pack_failed` with `stage` in the `PackLoad.stage` vocabulary (`import`, `validate`,
-`pack`, `join`, `pin`) and `plugin_stage` in the `PackLoadError.stage` one. Every load emits `plugins_loaded` with
-the names and their origins (`builtin` or `<distribution>==<version>`); `packs_loaded(loads)` is
-the same record as a `Loaded`.
+the stage (`register`, `hook`, `duplicate`, `pending`), so a missing producer stops the boot.
+`load_packs(..., strict=False)` records each pack as a `PackLoad` instead (`ok`, `failed` with its
+stage, or `blocked`) for a diagnostic, and leaves the registry open. Each failure emits
+`market_pack_failed` with `stage` in the `PackLoad.stage` vocabulary (`validate`, `pack`, `join`)
+and `plugin_stage` in the `PackLoadError.stage` one. Every load emits `plugins_loaded` with the
+names and their origins (`builtin`); `packs_loaded(loads)` is the same record as a `Loaded`.
 
 ## The whole declaration side
 

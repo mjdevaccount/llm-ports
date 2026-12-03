@@ -7,6 +7,57 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-03
+
+A major: the removals 1.63.0 and 1.64.0 announced. Every other public name is unchanged.
+
+### Removed
+
+- `adapters.sklearn`, `adapters.venn_abers`, `adapters.river`, `adapters.optuna` and
+  `adapters.mlflow` (deprecated in 1.64.0). They live in groundwork's `learn-kit`
+  (`learn_kit.adapters.*`), and so do their extras: `sklearn`, `venn-abers`, `river`, `optuna`,
+  `optuna-dashboard`, `forecast` and `mlflow` are gone from this package.
+- `adapters.pluggy` and the `market` extra (pluggy). Reading an installed entry-point group
+  (deprecated in 1.63.0, ADR-0056) is gone with it: plugins are built-ins only (ADR-0057). With it
+  go `pin=` (and `PACKS_PIN_ENV`, `PROVIDERS_PIN_ENV`), `entry_points=`, `group=`, the `import` and
+  `pin` stages, `PackLoad.dist`, the `dist` field of the `market_pack_*` events, `PROJECT`,
+  `PROVIDERS_PROJECT`, `PackSpec`, `ProviderHooks` and `provider_hookimpl`.
+
+### Changed
+
+- The plugin loaders are core, with no dependency. `llm_ports.call.plugins` holds
+  `load_providers(*, builtins, on_event)`, `builtin`, `hookimpl`, `PluginLoadError`, `PluginStage`
+  and `BUILTIN`; `llm_ports.market` holds `load_packs(registry, *, builtins, block, on_event,
+  strict)`, `PackLoad`, `PackLoadError`, `PackOutcome`, `PackStage`, `failed`, `packs_loaded` and
+  re-exports `hookimpl`, `PluginLoadError` and `PluginStage`.
+- Plugins load in the order of `builtins` (no longer sorted), two built-ins with one name raise
+  `duplicate`, and a hook is checked with `inspect`: no callable hook is `pending`; a coroutine or
+  generator function, or a signature that does not take exactly the loader's arguments, is
+  `register`; a provider hook that returns anything but None is `register`. `hookimpl` is an
+  identity marker, the loader finds the hook by its name. `PackStage` is `validate`, `pack` or
+  `join`; `PackLoad.origin` is always `builtin`.
+- `ENTRY_POINT_GROUP` is `GROUP` in `llm_ports.market` and `llm_ports.call.providers` (same values,
+  `llm_ports.market` and `llm_ports.providers`): it names a loader in errors and events.
+- `llm_ports.learn` and `llm_ports.forecast` stay, frozen: the core (`evals`,
+  `adapters.langfuse.labels`, `adapters.gepa`) speaks their types and their groundwork homes are not
+  on PyPI. `adapters.scoringrules` stays.
+
+### Migration
+
+| 1.x | 2.0 |
+|---|---|
+| `from llm_ports.adapters.sklearn import IsotonicCalibrator` | `from learn_kit.adapters.sklearn import IsotonicCalibrator` |
+| `llm_ports.adapters.venn_abers` / `.river` / `.optuna` | `learn_kit.adapters.venn_abers` / `.river` / `.optuna` |
+| `from llm_ports.adapters.mlflow import MlflowRunLedger, MlflowModelRegistry` | `from learn_kit.adapters.mlflow import ...`, with `namespace="llm_ports"` to keep reading a store written through llm-ports |
+| `from llm_ports.adapters.pluggy import load_packs, PackLoad, failed, hookimpl` | `from llm_ports.market import load_packs, PackLoad, failed, hookimpl` |
+| `from llm_ports.adapters.pluggy import load_providers, builtin, provider_hookimpl` | `from llm_ports.call.plugins import load_providers, builtin, hookimpl` |
+| `load_packs(reg, builtins=[...], entry_points=())` | `load_packs(reg, builtins=[...])` |
+| `load_packs(..., pin="a,b")` | hand in only `a` and `b` |
+| a pack found by the `llm_ports.market` entry-point group | the host imports it and hands it in as `(name, module)` |
+| `PackLoad.dist`, `PackLoad(name, dist, outcome, ...)` | gone; `PackLoad(name, outcome, ...)` |
+| `ENTRY_POINT_GROUP` | `GROUP` |
+| `pip install 'llm-ports[market]'` / `[forecast]` / `[sklearn]` / `[mlflow]` | `llm-ports` / learn-kit's extras |
+
 ## [1.64.0] - 2026-12-03
 
 ### Deprecated

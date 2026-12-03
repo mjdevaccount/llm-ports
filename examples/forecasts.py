@@ -33,7 +33,7 @@ assert raw.overconfidence is not None and raw.overconfidence > 0.25
 assert raw.brier_skill_score is not None and raw.brier_skill_score < 0  # worse than stating the base rate
 print(f"raw: n={raw.n} claims {raw.mean_p:.2f} hits {raw.hit_rate:.2f} brier {raw.brier_score:.3f}")
 
-# 3. Calibrate. A fitted isotonic map (adapters.sklearn, `IsotonicCalibrator().fit(X, y).map_`)
+# 3. Calibrate. A fitted isotonic map (learn_kit.adapters.sklearn, `IsotonicCalibrator().fit(X, y).map_`)
 #    is a PiecewiseLinear; stored as JSON, it is applied with no fitting library. Here it is the
 #    map such a fit returns for this voice.
 fitted = PiecewiseLinear.from_dict({"xs": [0.0, 0.68, 1.0], "ys": [0.0, 0.38, 0.38], "n": 2000})
@@ -55,7 +55,7 @@ assert pa > pb and pc < 0.9  # c is shrunk toward the pool, not trusted on two c
 print(f"'likely': a={pa:.2f} b={pb:.2f} c={pc:.2f} (pooled {hedges.pooled_['likely']:.2f})")
 
 # 5. Pool two voices in log-odds; the equal-weight pool is the baseline a learned combiner
-#    (adapters.river) has to beat. Combiners speak River's protocol: x is voice -> probability.
+#    (learn_kit.adapters.river) has to beat. Combiners speak River's protocol: x is voice -> probability.
 pool = LogitPool()
 both = pool.predict_proba_one({"station-a": fitted(0.68), "author-a": pa}).get(True)
 assert both is not None and min(fitted(0.68), pa) < both < max(fitted(0.68), pa)

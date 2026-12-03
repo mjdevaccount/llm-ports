@@ -18,16 +18,16 @@ This package holds the parts that do not depend on who the voices are:
 - `skill`: `brier_skill`, skill over a per-event REFERENCE forecast (a base rate, a prior),
   with a cluster-bootstrap interval.
 - `calibrate`: the `Calibrator` port and `PiecewiseLinear`, a fitted map applied without a
-  fitting library (fitters: `adapters.sklearn`, `adapters.venn_abers`).
+  fitting library (fitters: `learn_kit.adapters.sklearn`, `.venn_abers`).
 - `platt`: `PlattCalibrator`, a two-parameter logistic map fitted and applied with the
   standard library; it refuses a slope that inverts the voice's ranking.
 - `hedge`: `HedgeMap`, the probability each source's verbal confidence has earned.
 - `combine`: the `Combiner` port, `LogitPool` (the fixed baseline), `PriorPool` (shrink toward
   and fall back to a prior voice, extremize), `BestVoice` (the best-single-voice baseline) and
-  the log-odds transform (a learned combiner: `adapters.river`).
+  the log-odds transform (a learned combiner: `learn_kit.adapters.river`).
 - `walk`: `Event` and `walk_forward`, a combiner replayed in time order that learns an outcome
   only once it was known; `compare` scores several on the same events (tuning:
-  `adapters.optuna`).
+  `learn_kit.adapters.optuna`).
 
 Invariants:
     - Standard library only: imports nothing else from `llm_ports` and no third-party package

@@ -32,8 +32,8 @@ Invariants:
 Rationale: ADR-0018.
 """
 
-from llm_ports.market._gate import CATEGORY_CAPPED, CATEGORY_DISABLED, GATE_UNREAD, Gate, GateCache, LastKnown
 from llm_ports.call.plugins import PluginLoadError, PluginStage, hookimpl
+from llm_ports.market._gate import CATEGORY_CAPPED, CATEGORY_DISABLED, GATE_UNREAD, Gate, GateCache, LastKnown
 from llm_ports.market._mirror import CODE_OWNED, OPERATOR_TUNED, ActionMirror, SyncReport, sync_all
 from llm_ports.market._packs import (
     GROUP,

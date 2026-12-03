@@ -134,7 +134,9 @@ def builtin(name: str, *factories: ProviderFactory) -> tuple[str, object]:
     return name, _Builtin()
 
 
-def load_providers(*, builtins: Sequence[tuple[str, object]] = (), on_event: EventHook | None = None) -> ProviderRegistry:
+def load_providers(
+    *, builtins: Sequence[tuple[str, object]] = (), on_event: EventHook | None = None
+) -> ProviderRegistry:
     """Load the caller's provider plugins, in order, into a frozen registry.
 
     Args:

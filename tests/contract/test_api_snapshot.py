@@ -1,6 +1,6 @@
 """The public surface, snapshotted: a change to any public module's `__all__` is a reviewed diff.
 
-1.x is additive, so a name may appear here but never disappear. Regenerate deliberately, after
+2.x is additive, so a name may appear here but never disappear. Regenerate deliberately, after
 checking the diff is the change you meant:
 
     uv run python -m tests.contract.test_api_snapshot
@@ -35,7 +35,7 @@ def removed(snap: dict[str, list[str]], now: dict[str, list[str]]) -> dict[str, 
 def test_the_public_surface_matches_the_snapshot() -> None:
     snap: dict[str, list[str]] = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     now = surface()
-    assert not removed(snap, now), f"1.x is additive; these public names disappeared: {removed(snap, now)}"
+    assert not removed(snap, now), f"2.x is additive; these public names disappeared: {removed(snap, now)}"
     assert now == snap, "the public surface changed: regenerate the snapshot deliberately (see the module docstring)"
 
 

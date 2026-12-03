@@ -14,7 +14,7 @@
 - `logit` / `expit`: the log-odds transform and its inverse, clipped so a 0 or 1 stays finite.
 
 Invariants:
-    - Pure, standard library only; learned combiners live in adapters (`adapters.river`).
+    - Pure, standard library only; learned combiners live in learn-kit (`learn_kit.adapters.river`).
     - A combined probability is in (0, 1); no usable voice is an empty dict, never 0.5, so
       `predict_proba_one(x).get(True)` is None.
 
