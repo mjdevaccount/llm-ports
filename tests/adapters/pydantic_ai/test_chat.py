@@ -126,10 +126,12 @@ async def test_a_missing_required_argument_is_re_asked() -> None:
 
 async def test_the_deadline_ends_the_call_with_what_it_made() -> None:
     async def hang() -> None:
-        await asyncio.sleep(5)
+        await asyncio.Event().wait()  # never set: only the deadline can end this call
 
+    # The deadline runs from the call's start, so it must outlast building the agent and sending
+    # the first chunk on a cold runner: at 0.2s it expired before "partial" on a loaded CI runner.
     model = _turns(["partial", hang])
-    evs, res = await _events(PydanticAIChat(model, policy=NONE), _req(timeout_s=0.2))
+    evs, res = await _events(PydanticAIChat(model, policy=NONE), _req(timeout_s=2.0))
     assert res.failure is not None and res.failure.kind == "timeout"
     assert any(isinstance(e, TextDelta) for e in evs)
 
