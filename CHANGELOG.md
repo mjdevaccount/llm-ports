@@ -7,6 +7,25 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.62.0] - 2026-12-03
+
+### Added
+
+- `adapters.http.FailoverTransport` (extra `[http]`): when the primary base is unreachable (a
+  connect error or connect timeout, raised before the primary saw the request), re-sends the same
+  request to a fallback base read per failover, and calls the REQUIRED `on_failover(exc)` counter
+  once. A `FailoverState` shared by one turn keeps every later request of that turn on the fallback
+  (`STICKY`). Credential and framing headers (`DROP_HEADERS`) never reach the fallback;
+  `rewrite_body` may edit a JSON-object body (a different model name). The primary's path prefix is cut only on a segment boundary; connection-level extensions (`DROP_EXTENSIONS`: `sni_hostname`) are not forwarded. A status, read timeout or
+  broken reply from the primary comes back unchanged. Each fallback request carries the `FAILOVER`
+  extension (`RESEND` or `STICKY`); `leg(request)` reads it (ADR-0055).
+- `adapters.http.RecordingTransport`: opens the consumer's `Session` around every wire request and
+  calls `finish(CallOutcome)` exactly once with the status, the reply's `usage` (None when it
+  carried none) and the error. A streamed 2xx reply is passed through as it arrives and its
+  session is held until the body closes, the read breaks, or `stream_hold_s(request)` passes; the
+  outcome carries the stream's last `usage` chunk. Helpers: `phase_bound_s`, `is_stream_request`,
+  `body_usage`, `sse_usage` (ADR-0055). A session whose exit raises after the reply is logged as `recording_session_failed` (`SESSION_FAILED`) on both paths and never breaks the call; a caller cancelled while its streamed session opens releases it at once; a stream cancelled mid-read finishes with that error.
+
 ## [1.61.0] - 2026-12-03
 
 ### Added

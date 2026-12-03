@@ -2298,7 +2298,7 @@ wheels = [
 
 [[package]]
 name = "llm-ports"
-version = "1.61.0"
+version = "1.62.0"
 source = { editable = "." }
 dependencies = [
     { name = "jinja2" },
