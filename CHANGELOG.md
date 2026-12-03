@@ -7,6 +7,27 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.59.0] - 2026-12-03
+
+### Added
+
+- `adapters.litellm_proxy.health` (extra `[http]`): `GatewayHealthProbe` reads a LiteLLM proxy's
+  liveliness, diffs `/v1/models` against the names the consumer sends (`required_models`), folds
+  in the route-auth probe and a recent fail-open (`recent_bypass`), and returns one cached
+  `GatewayHealth` whose `status` is the only alerting field. A dead route nothing sends is named in
+  `reason`, never folded into `status` (ADR-0051).
+- `adapters.litellm_proxy.routes` (extra `[http]`): `RouteAuthProbe` asks the proxy's free
+  `/utils/token_counter?call_endpoint=true` per vendor chat route and judges who counted
+  (`judge_count`: `ok`, `keyless`, `auth_failed`, `unknown`; an unmeasured shape is never
+  `keyless`). Single-flight per event loop, bounded by its own budget, cached long when every route
+  passes and short otherwise; the route selector and the judge are injected. `GatewayConfig`
+  carries the base URL and the key as `SecretStr`; every request rides an injected transport.
+
+### Changed
+
+- `adapters.litellm_proxy` is a package; its header readers and `classify_gateway` are unchanged
+  and still import no vendor.
+
 ## [1.58.0] - 2026-12-03
 
 ### Added
