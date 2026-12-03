@@ -7,6 +7,9 @@ date: 2026-11-11
 
 Decided in 1.22.0. Amended by ADR-0022: an equal re-declaration with a different spec object now
 raises `DuplicateAction`, `load_packs` raises by default, and a never-read `GateCache` refuses.
+Amended by ADR-0056: decision 5 is deprecated. A pack from another distribution reaches the
+scheduler's process through the host's own pack loader, which hands it to `load_packs` as a
+built-in; reading the `llm_ports.market` group warns, and the next major reads no group.
 
 ## Context and problem statement
 

@@ -15,8 +15,9 @@ that scheduler share; the scheduler, its backlog and its store are the consumer'
   ladder to a per-role `Admission`, and the `CapacityOracle` Protocol a consumer implements.
 - `ActionMirror`, `sync_all`: the consumer's store copy of the registry, which an operator tunes.
 - `PrunableMirror`, `prune_mirror`: retire the mirror rows of actions the code no longer declares.
-- Packs: a distribution exposes its actions under the `ENTRY_POINT_GROUP` entry-point group, and
-  `adapters.pluggy.load_packs` adds them to the scheduler's registry (extra `[market]`).
+- Packs: the host hands each pack module to `adapters.pluggy.load_packs` as a built-in, and the
+  load adds them to the scheduler's registry (extra `[market]`). Finding packs under the
+  `ENTRY_POINT_GROUP` entry-point group is deprecated (ADR-0056).
 
 Events (through each component's `on_event` hook, else the stdlib logger `llm_ports.market`):
 `market_action_refused`, `market_actions_disabled`, `market_kill_unknown`, `market_read_failed`,

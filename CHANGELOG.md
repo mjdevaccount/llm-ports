@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.63.0] - 2026-12-03
+
+### Deprecated
+
+- `adapters.pluggy.load_packs` and `load_providers`: finding plugins through an installed
+  entry-point group (`llm_ports.market`, `llm_ports.providers`). When `entry_points` is None and
+  the group holds an entry point, the loader warns `DeprecationWarning` (attributed to its caller)
+  and loads it as before; `entry_points=()` reads none and never warns. A pack from another
+  distribution is handed in as `builtins` by the host's own pack loader. The next major reads no
+  group (ADR-0056).
+
 ## [1.62.0] - 2026-12-03
 
 ### Added

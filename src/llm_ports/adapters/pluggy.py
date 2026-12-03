@@ -40,16 +40,22 @@ Invariants:
       `ActionRegistry` it loaded into, and `load_providers` returns its `ProviderRegistry` frozen,
       so a registration after the composition root raises.
     - Every load emits `plugins_loaded` (group, names, origins) once it finishes.
+    - Reading the installed group is deprecated: when `entry_points` is None and the group holds
+      an entry point, the loader warns `DeprecationWarning` (attributed to its caller) and still
+      loads it. Code from another distribution reaches the process as a pack through the host's
+      own pack loader, which hands it in as `builtins`. `entry_points=()` reads nothing and never
+      warns.
     - `market_pack_failed` carries `stage` in the `PackLoad.stage` vocabulary (`PackStage`) and
       `plugin_stage` in the `PluginLoadError.stage` vocabulary (`PluginStage`).
 
-Rationale: ADR-0018 (packs), ADR-0022 (providers).
+Rationale: ADR-0018 (packs), ADR-0022 (providers), ADR-0056 (the deprecation).
 """
 
 from __future__ import annotations
 
 import importlib.metadata
 import logging
+import warnings
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -193,7 +199,18 @@ def _select(
             problems.append((name, _Fail("duplicate", "join", "two built-ins share the name")))
             continue
         out.append(_Candidate(name, None, "builtin", _given(obj)))
-    found = importlib.metadata.entry_points(group=group) if eps is None else (eps() if callable(eps) else eps)
+    if eps is None:
+        found = list(importlib.metadata.entry_points(group=group))
+        if found:
+            warnings.warn(
+                f"{group}: entry points installed ({', '.join(sorted({ep.name for ep in found}))}); finding plugins "
+                "through an installed entry-point group is deprecated, and the next major reads none. Hand them in "
+                "as `builtins` from the host's pack loader, or pass `entry_points=()` (ADR-0056).",
+                DeprecationWarning,
+                stacklevel=3,
+            )
+    else:
+        found = list(eps() if callable(eps) else eps)
     available: dict[str, importlib.metadata.EntryPoint] = {}
     for ep in found:
         if ep.name in {c.name for c in out}:
@@ -286,7 +303,7 @@ def load_packs(
         group: The entry-point group to read.
         block: Pack names to skip (pluggy's blocked set); for tests. Production pins instead.
         entry_points: The entry points to load instead of the installed ones (or a callable that
-            returns them).
+            returns them). None reads the installed group (deprecated, see Warns); `()` reads none.
         on_event: Receives `market_pack_loaded`, `market_pack_failed` (`stage` as `PackLoad.stage`,
             `plugin_stage` as `PluginLoadError.stage`), `market_pack_blocked` and `plugins_loaded`;
             without one, the stdlib logger `llm_ports.market`.
@@ -296,6 +313,9 @@ def load_packs(
 
     Returns:
         One `PackLoad` per pack, in load order.
+
+    Warns:
+        DeprecationWarning: `entry_points` is None and the installed group holds an entry point.
 
     Raises:
         PackLoadError: Under `strict`, the first pack that failed, naming its stage.
@@ -384,11 +404,14 @@ def load_providers(
         builtins: `(name, plugin)` pairs registered first, in order (`builtin(...)` makes one).
         pin: The pin setting's value; None when it is unset (see the module docstring).
         entry_points: The entry points to load instead of the installed ones (or a callable that
-            returns them).
+            returns them). None reads the installed group (deprecated, see Warns); `()` reads none.
         on_event: Receives `plugins_loaded`; without one, the stdlib logger `llm_ports.call`.
 
     Returns:
         The kinds, frozen, with `loaded` naming each plugin and its origin.
+
+    Warns:
+        DeprecationWarning: `entry_points` is None and the installed group holds an entry point.
 
     Raises:
         PluginLoadError: The first plugin that failed, naming its stage; a kind registered by two
