@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from llm_ports.adapters.pluggy import hookimpl
-from llm_ports.market import ActionRegistry
+from llm_ports.market import ActionRegistry, hookimpl
 
 PACK = ActionRegistry("audit")
 

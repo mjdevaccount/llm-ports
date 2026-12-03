@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from llm_ports.adapters.pluggy import provider_hookimpl
 from llm_ports.call.models import ModelInfo, ProviderSpec
+from llm_ports.call.plugins import hookimpl
 from llm_ports.call.providers import BuildDeps, Built, ProviderFactory
 
 
@@ -28,43 +28,43 @@ Register = Callable[[ProviderFactory], None]
 
 
 class Alpha:
-    @provider_hookimpl
+    @hookimpl
     def register_providers(self, register: Register) -> None:
         register(Kind("alpha"))
 
 
 class Beta:
-    @provider_hookimpl
+    @hookimpl
     def register_providers(self, register: Register) -> None:
         register(Kind("beta"))
 
 
 class ExtraArgument:
-    @provider_hookimpl
+    @hookimpl
     def register_providers(self, register: Register, registry: object) -> None:
         register(Kind("extra"))
 
 
 class Raises:
-    @provider_hookimpl
+    @hookimpl
     def register_providers(self, register: Register) -> None:
         raise RuntimeError("provider plugin failed")
 
 
 class NotAFactory:
-    @provider_hookimpl
+    @hookimpl
     def register_providers(self, register: Register) -> None:
         register(object())  # type: ignore[arg-type]  # the non-conforming object under test
 
 
 class AlphaAgain:
-    @provider_hookimpl
+    @hookimpl
     def register_providers(self, register: Register) -> None:
         register(Kind("alpha"))
 
 
 class Misspelled:
-    @provider_hookimpl
+    @hookimpl
     def register_provider(self, register: Register) -> None:  # the spec's hook is register_providers
         register(Kind("misspelled"))
 
@@ -79,7 +79,7 @@ class Keeps:
     def __init__(self) -> None:
         self.register: Register | None = None
 
-    @provider_hookimpl
+    @hookimpl
     def register_providers(self, register: Register) -> None:
         self.register = register
 

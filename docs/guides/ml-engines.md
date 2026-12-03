@@ -29,20 +29,21 @@ same URI to `register`. The ledger row records it as `learn_artifact_uri`.
 ## Swapping in MLflow
 
 The MLflow adapter lives in groundwork's `learn-kit` (`learn_kit.adapters.mlflow`, extra
-`[mlflow]`, released as the tag `learn-kit-vX.Y.Z`, not on PyPI). `llm_ports.adapters.mlflow` is a
-deprecated re-export of it (since 1.64.0; llm-ports 2.0 removes it) whose only change is the
-default `namespace="llm_ports"`, so the tags below keep the names a store written before 1.64.0
-has. Through learn-kit directly, pass `namespace="llm_ports"` to read such a store; its own
-default is `learn_kit`.
+`[mlflow]`, released as the tag `learn-kit-vX.Y.Z`, not on PyPI). llm-ports 2.0 removed the
+`llm_ports.adapters.mlflow` re-export (deprecated in 1.64.0), whose only change was the default
+`namespace="llm_ports"`: pass `namespace="llm_ports"` to read a store written through it, so
+the tags below keep their names. learn-kit's own default is `learn_kit`.
 
 ```{.python test="skip"}
 from mlflow import MlflowClient
 
-from llm_ports.adapters.mlflow import MlflowModelRegistry, MlflowRunLedger  # or learn_kit.adapters.mlflow
+from learn_kit.adapters.mlflow import MlflowModelRegistry, MlflowRunLedger
 
 client = MlflowClient(tracking_uri="sqlite:///mlflow.db", registry_uri="sqlite:///mlflow.db")
-ledger = MlflowRunLedger(client, prefix="loops/", artifact_location="file:///srv/mlflow/artifacts")
-registry = MlflowModelRegistry(client)
+ledger = MlflowRunLedger(
+    client, prefix="loops/", artifact_location="file:///srv/mlflow/artifacts", namespace="llm_ports"
+)
+registry = MlflowModelRegistry(client, namespace="llm_ports")
 ```
 
 Each row is one MLflow run in the experiment `prefix + kind`, tagged with its subject and

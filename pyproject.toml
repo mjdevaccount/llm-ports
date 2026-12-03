@@ -1,6 +1,6 @@
 [project]
 name = "llm-ports"
-version = "1.64.0"
+version = "2.0.0"
 description = "Thin Protocols for LLM work (Generator, Embedder, Reranker, Tracer, PromptSource, Judge, ...) and the one call path around them: roles from a tier table, prompt packs with a frozen content sha, per-call graders, named outcomes. Frameworks live behind the ports; pydantic-ai is the first adapter."
 readme = "README.md"
 license = "MIT"
@@ -66,32 +66,12 @@ langfuse = ["langfuse>=5.0.2,<6"]
 otel = ["opentelemetry-api>=1.30", "opentelemetry-semantic-conventions>=0.58b0"]
 # `adapters.sqlglot` (the read-only AST guard for agent-written SQL).
 sql = ["sqlglot>=30.22"]
-# `adapters.scoringrules` (interval score, CRPS), `adapters.sklearn` (the isotonic Calibrator),
-# `adapters.venn_abers` (the small-n Calibrator), `adapters.river` (the online logit-pool Combiner),
-# `adapters.optuna` (walk-forward hyperparameter search for a Combiner). Each pulls numpy and
-# scipy (optuna: numpy and SQLAlchemy); `forecast` installs all five. Since 1.64.0 all but
-# scoringrules are DEPRECATED re-exports of groundwork's learn-kit, which these extras cannot name
-# (a groundwork tag; PyPI refuses a direct reference): install learn-kit beside them.
+# `adapters.scoringrules` (interval score, CRPS); pulls numpy and scipy. The fitting adapters
+# (sklearn, venn-abers, river, optuna, mlflow) are gone since 2.0.0: groundwork's learn-kit has them.
 scoringrules = ["scoringrules>=0.11"]
-sklearn = ["scikit-learn>=1.9"]
-venn-abers = ["venn-abers>=1.5.4", "scikit-learn>=1.9"]
-river = ["river>=0.26"]
-optuna = ["optuna>=4.0"]
-forecast = ["llm-ports[scoringrules,sklearn,venn-abers,river,optuna]"]
-# `adapters.optuna.serve_dashboard` / `dashboard_app` (the on-demand study UI over any Optuna
-# storage, a `SqlJournal` included). Pulls bottle; not in `forecast` or `all`.
-optuna-dashboard = ["optuna-dashboard>=0.17", "optuna>=4.0"]
 # `adapters.gepa` (GEPA reflective prompt evolution over a caller's evaluator). The core package
 # has no required dependencies; its LiteLLM path is never used (the caller passes the models).
 gepa = ["gepa>=0.1.4"]
-# `adapters.mlflow` (the RunLedger and ModelRegistry on MLflow tracking + model registry). The
-# skinny client is enough against a tracking server; SQLAlchemy and Alembic let it open a local
-# `sqlite:///` store with no server (MLflow 3 refuses its old file store by default). Not in `all`.
-# Since 1.64.0 a DEPRECATED re-export of learn-kit `[mlflow]`; install learn-kit beside it.
-mlflow = ["mlflow-skinny>=3.18,<4", "sqlalchemy>=2.0", "alembic>=1.13"]
-# `adapters.pluggy` (action packs and provider kinds from other distributions, found by entry
-# point). `llm_ports.market` and `llm_ports.call.providers` themselves are core and need no extra.
-market = ["pluggy>=1.7"]
 # `adapters.mcp`: a list of `ports.Tool` served as an MCP server (the SDK's `MCPServer`), one
 # dispatch per call (timeout, middle cut, never-raise error result, call hook).
 mcp = ["mcp>=2.3"]
@@ -106,9 +86,9 @@ fuzzy = ["rapidfuzz>=3"]
 # `adapters.numpy_knn` (exact cosine nearest neighbours for the `rag.metrics` parity gate). Not in
 # `all`: numpy is the stack a caller that only calls models never needs.
 knn = ["numpy>=2.0"]
-# Every extra but `lettucedetect` (its model weighs hundreds of MB) and the `forecast` four (the
-# numpy/scipy/pandas stack, which a caller that only calls models never needs).
-all = ["llm-ports[pydantic-ai,http,evals,prices,langfuse,otel,sql,gepa,market,mcp,fuzzy]"]
+# Every extra but `lettucedetect` (its model weighs hundreds of MB) and `scoringrules` (the
+# numpy/scipy stack, which a caller that only calls models never needs).
+all = ["llm-ports[pydantic-ai,http,evals,prices,langfuse,otel,sql,gepa,mcp,fuzzy]"]
 
 [build-system]
 requires = ["hatchling"]
@@ -144,25 +124,14 @@ dev = [
     "numpy>=2.0",
     "scoringrules>=0.11",
     "scikit-learn>=1.9",
-    "venn-abers>=1.5.4",
-    "river>=0.26",
-    "optuna>=4.0",
-    "optuna-dashboard>=0.17",
     "gepa>=0.1.4",
-    "mlflow-skinny>=3.18,<4",
-    "sqlalchemy>=2.0",
-    "alembic>=1.13",
-    "mlflow>=3.18,<4",
-    "pluggy>=1.7",
     "hypothesis>=6.170",
     "mcp>=2.3",
     "claude-agent-sdk>=0.2.189",
-    # The new homes of `learn` / `forecast` and the fitting adapters: the parity witness
-    # (tests/contract/test_moved_parity.py) and the re-exports' suites (tests/adapters/test_moved_ml.py,
-    # test_mlflow.py). Dev-only, never a requirement (both load numpy, and PyPI refuses a direct
-    # reference). Pinned to ONE groundwork tag in [tool.uv.sources]. Only the extras re-exported
-    # here: learn-kit's `all` also pulls scikit-survival, which builds C extensions on most legs.
-    "learn-kit[sklearn,venn-abers,river,optuna,mlflow]",
+    # The new homes of `learn` / `forecast`: the parity witness (tests/contract/test_moved_parity.py).
+    # Dev-only, never a requirement (both load numpy, and PyPI refuses a direct reference). Pinned
+    # to ONE groundwork tag in [tool.uv.sources]; no extra (the witness reads the core modules).
+    "learn-kit",
     "honesty-stats",
 ]
 docs = [
@@ -275,19 +244,13 @@ modules = [
     "llm_ports.adapters.lettucedetect",
     "llm_ports.adapters.litellm_proxy",
     "llm_ports.adapters.mcp",
-    "llm_ports.adapters.mlflow",
     "llm_ports.adapters.numpy_knn",
-    "llm_ports.adapters.optuna",
     "llm_ports.adapters.otel",
-    "llm_ports.adapters.pluggy",
     "llm_ports.adapters.pydantic_ai",
     "llm_ports.adapters.pydantic_evals",
     "llm_ports.adapters.rapidfuzz",
-    "llm_ports.adapters.river",
     "llm_ports.adapters.scoringrules",
-    "llm_ports.adapters.sklearn",
     "llm_ports.adapters.sqlglot",
-    "llm_ports.adapters.venn_abers",
 ]
 
 [[tool.importlinter.contracts]]
@@ -359,7 +322,7 @@ strict = true
 python_version = "3.12"
 
 [[tool.mypy.overrides]]
-module = ["lettucedetect.*", "optuna_dashboard.*", "scoringrules.*", "sklearn.*", "venn_abers.*"]
+module = ["lettucedetect.*", "scoringrules.*"]
 ignore_missing_imports = true
 
 # Dead code: `vulture` runs in the `lint` job over the package and its tests (tests count as use).
@@ -370,10 +333,12 @@ paths = ["src", "tests"]
 min_confidence = 60
 ignore_decorators = [
     "@field_validator", "@model_validator", "@*.output_validator",
-    # pluggy finds hook implementations and specs by name; a pack's action is found through its registry
-    "@hookimpl", "@provider_hookimpl", "@_hookspec", "@_provider_hookspec", "@*.action", "@pytest.fixture",
+    # a loader finds a plugin's hook by its name; a pack's action is found through its registry
+    "@hookimpl", "@*.action", "@pytest.fixture",
 ]
 ignore_names = [
+    # the hook names the plugin loaders look up by name (`call.plugins`, `market.load_packs`)
+    "register_providers", "market_actions",
     # `BuildDeps` placeholders the resilience and result-contract rows read
     "limiter", "pricer",
     "propose_new_texts", "date_from", "date_to", "question", "extras", "model_config", "create_score",

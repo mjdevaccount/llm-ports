@@ -5,7 +5,8 @@ date: 2026-12-03
 
 # Plugins arrive as built-ins; finding them through an installed entry-point group is deprecated
 
-Decided in 1.63.0. Amends ADR-0018 (decision 5) and ADR-0022 (decision 7).
+Decided in 1.63.0. Amends ADR-0018 (decision 5) and ADR-0022 (decision 7). Decision 3 carried out
+by ADR-0057 in 2.0.0.
 
 ## Context and problem statement
 

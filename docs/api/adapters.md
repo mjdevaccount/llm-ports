@@ -98,21 +98,9 @@
     options:
       show_root_heading: false
 
-## `llm_ports.adapters.optuna` (deprecated: re-exports `learn_kit.adapters.optuna`)
-
-::: llm_ports.adapters.optuna
-    options:
-      show_root_heading: false
-
 ## `llm_ports.adapters.otel`
 
 ::: llm_ports.adapters.otel
-    options:
-      show_root_heading: false
-
-## `llm_ports.adapters.pluggy`
-
-::: llm_ports.adapters.pluggy
     options:
       show_root_heading: false
 
@@ -143,43 +131,6 @@
 ## `llm_ports.adapters.scoringrules`
 
 ::: llm_ports.adapters.scoringrules
-    options:
-      show_root_heading: false
-
-## `llm_ports.adapters.sklearn` (deprecated: re-exports `learn_kit.adapters.sklearn`)
-
-::: llm_ports.adapters.sklearn
-    options:
-      show_root_heading: false
-
-## `llm_ports.adapters.venn_abers` (deprecated: re-exports `learn_kit.adapters.venn_abers`)
-
-::: llm_ports.adapters.venn_abers
-    options:
-      show_root_heading: false
-
-## `llm_ports.adapters.river` (deprecated: re-exports `learn_kit.adapters.river`)
-
-::: llm_ports.adapters.river
-    options:
-      show_root_heading: false
-
-## `llm_ports.adapters.mlflow` (deprecated: re-exports `learn_kit.adapters.mlflow`)
-
-::: llm_ports.adapters.mlflow
-    options:
-      show_root_heading: false
-      members: false
-
-## `llm_ports.adapters.mlflow.ledger`
-
-::: llm_ports.adapters.mlflow.ledger
-    options:
-      show_root_heading: false
-
-## `llm_ports.adapters.mlflow.registry`
-
-::: llm_ports.adapters.mlflow.registry
     options:
       show_root_heading: false
 

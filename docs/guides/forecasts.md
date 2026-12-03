@@ -11,12 +11,12 @@ The loop has four steps:
 |---|---|---|
 | record | `Forecast`: author, subject, kind, stated `probability` and/or `hedge`, verbatim `text` | core |
 | score | `score(obs, fct)`: Brier score, log score, skill over the base rate; `reliability()`, `ece()`, `mce()` and `decompose()` (Murphy: reliability, resolution, uncertainty) | core |
-| calibrate | `Calibrator`: `fit(X, y)`, then `predict_proba(X)`; a refused fit records `Insufficient` | core port; fitters in `adapters.sklearn` (isotonic) and `adapters.venn_abers` (small n) |
-| combine | `Combiner`: `predict_proba_one(x)`, `learn_one(x, y)`; `LogitPool` is the fixed baseline | core; `adapters.river.RiverLogitPool` learns online |
+| calibrate | `Calibrator`: `fit(X, y)`, then `predict_proba(X)`; a refused fit records `Insufficient` | core port; fitters in learn-kit's `adapters.sklearn` (isotonic) and `adapters.venn_abers` (small n) |
+| combine | `Combiner`: `predict_proba_one(x)`, `learn_one(x, y)`; `LogitPool` is the fixed baseline | core; learn-kit's `adapters.river.RiverLogitPool` learns online |
 
-The fitting adapters (`adapters.sklearn`, `adapters.venn_abers`, `adapters.river`,
-`adapters.optuna`) are deprecated re-exports of groundwork's `learn-kit` since 1.64.0
-(`learn_kit.adapters.*`, a groundwork tag, not on PyPI); llm-ports 2.0 removes them.
+The fitting adapters live in groundwork's `learn-kit` (`learn_kit.adapters.sklearn`,
+`.venn_abers`, `.river`, `.optuna`; a groundwork tag, not on PyPI). llm-ports 2.0 removed the
+`llm_ports.adapters.*` re-exports 1.64.0 deprecated; the core types they speak stay here.
 
 Verbal confidence is learned per source: `HedgeMap` gives "likely" from each author the
 probability it has earned, shrunk toward the word's pooled rate when that author has few resolved
@@ -42,10 +42,10 @@ without a wrapper and a reader who knows the library reads the code unchanged:
 
 ## Choosing a calibrator
 
-- **Isotonic** (`IsotonicCalibrator`, extra `[sklearn]`): a monotone map, from about 30 resolved
+- **Isotonic** (`IsotonicCalibrator`, learn-kit extra `[sklearn]`): a monotone map, from about 30 resolved
   forecasts up (`MIN_PAIRS`); the fitted map is a `PiecewiseLinear` in `map_`, stored as JSON and
   applied without scikit-learn.
-- **Venn-ABERS** (`VennAbersCalibrator`, extra `[venn-abers]`): valid at any sample size; it
+- **Venn-ABERS** (`VennAbersCalibrator`, learn-kit extra `[venn-abers]`): valid at any sample size; it
   returns a bracket `(p0, p1)` whose width says how much a short history can say. Use it for a
   voice with tens of resolved forecasts, isotonic once it has hundreds.
 
@@ -96,14 +96,14 @@ scores = compare(
 assert scores["best"].brier_score < scores["prior"].brier_score
 ```
 
-`adapters.optuna.tune(build, events, space, study_name=..., storage=...)` searches a combiner's
+learn-kit's `adapters.optuna.tune(build, events, space, study_name=..., storage=...)` searches a combiner's
 parameters (a River pool's learning rate, `alpha`, `shrink`) on the train split only and reports
 the best parameters' holdout `Score`; the study persists to any Optuna storage, where
 `optuna-dashboard` reads it.
 
 Behind a transaction-mode pooler (PgBouncer), Optuna's RDB storage cannot be kept in one schema:
 it creates its tables on the connection's search path and Alembic checks them in the default
-schema. `adapters.optuna.journal_storage(engine, "schema.table")` is the storage for that case:
+schema. learn-kit's `adapters.optuna.journal_storage(engine, "schema.table")` is the storage for that case:
 Optuna's `JournalStorage` over `SqlJournal`, one append-only `(n bigint primary key, log text)`
 table that the caller's migration creates and every statement names in full.
 

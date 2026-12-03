@@ -32,6 +32,12 @@
     options:
       show_root_heading: false
 
+## `llm_ports.call.plugins`
+
+::: llm_ports.call.plugins
+    options:
+      show_root_heading: false
+
 ## `llm_ports.call.graders`
 
 ::: llm_ports.call.graders

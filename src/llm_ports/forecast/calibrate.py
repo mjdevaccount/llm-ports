@@ -7,11 +7,11 @@
 - `Insufficient`: why a fit produced no map (too few resolved forecasts, one outcome only); a
   calibrator here records it in `insufficient_` and its `predict_proba` returns None.
 - `PiecewiseLinear`: a monotone map held as knots, applied with the standard library and
-  serialised as JSON, so a map fitted offline (an isotonic fit, `adapters.sklearn`) is applied
+  serialised as JSON, so a map fitted offline (an isotonic fit, `learn_kit.adapters.sklearn`) is applied
   where no fitting library is installed.
 
 Invariants:
-    - Pure, standard library only; the fitting libraries live in adapters.
+    - Pure, standard library only; the fitting libraries live in learn-kit's adapters.
     - A calibrated probability is always in [0, 1].
 
 Rationale: ADR-0013.

@@ -18,7 +18,7 @@ from llm_ports.adapters.http import HttpProbe
 from llm_ports.adapters.pydantic_ai import OpenAICompatibleFactory, openai_compatible, openai_compatible_embeddings
 from llm_ports.call.models import ProviderSpec
 from llm_ports.call.providers import BuildDeps, build
-from tests.adapters.provider_plugins.kinds import Kind
+from tests.call.provider_plugins.kinds import Kind
 from tests.call.test_providers import URLS
 from tests.call.test_table_v2 import V2
 

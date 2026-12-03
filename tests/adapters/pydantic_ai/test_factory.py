@@ -10,10 +10,10 @@ import httpx
 import pytest
 
 from llm_ports import call
-from llm_ports.adapters.pluggy import builtin, load_providers
 from llm_ports.adapters.pydantic_ai import OpenAICompatibleFactory, translate_settings
 from llm_ports.call import roles
 from llm_ports.call.models import ModelInfo, ProviderSpec, TableInvalid
+from llm_ports.call.plugins import builtin, load_providers
 from llm_ports.call.providers import BuildDeps, build
 from llm_ports.ports import Embedder, GenRequest, Probe
 from tests.call.test_table_v2 import V2
@@ -81,7 +81,7 @@ class V2Role(roles.Role):
 
 
 def _backends(wire: Wire, events: Events) -> Any:
-    providers = load_providers(builtins=[builtin("core", OpenAICompatibleFactory())], entry_points=(), on_event=events)
+    providers = load_providers(builtins=[builtin("core", OpenAICompatibleFactory())], on_event=events)
     deps = BuildDeps(transport=httpx.MockTransport(wire), on_event=events)
     return build(V2, urls=URLS, secrets=SECRETS.get, deps=deps, factories=providers)
 
@@ -193,7 +193,7 @@ async def test_the_factory_builds_a_chat_that_translates_settings_and_streams_ov
     assert wire.bodies[-1]["chat_template_kwargs"] == {"enable_thinking": True} and not wire.bodies[-1].get("stream")
     assert any(w.setting == "stream" for w in res.warnings), "the fixture's model states no stream"
 
-    providers = load_providers(builtins=[builtin("core", OpenAICompatibleFactory())], entry_points=(), on_event=events)
+    providers = load_providers(builtins=[builtin("core", OpenAICompatibleFactory())], on_event=events)
     streams = build(
         roles.load_tiers(_with_count()),
         urls=URLS,
@@ -221,7 +221,7 @@ async def test_the_factory_builds_a_counter_only_for_models_that_state_count_tok
     wire, events = ChatWire(), Events()
     backends = _backends(wire, events)
     assert backends.counter_for("local") is None, "no fixture model states count_tokens"
-    providers = load_providers(builtins=[builtin("core", OpenAICompatibleFactory())], entry_points=(), on_event=events)
+    providers = load_providers(builtins=[builtin("core", OpenAICompatibleFactory())], on_event=events)
     table = roles.load_tiers(_with_count())
     counted = build(
         table, urls=URLS, secrets=SECRETS.get, deps=BuildDeps(transport=httpx.MockTransport(wire)), factories=providers

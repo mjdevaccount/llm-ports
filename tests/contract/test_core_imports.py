@@ -60,21 +60,12 @@ ADAPTERS = {
     "llm_ports.adapters.mcp": ("mcp", "mcp"),
     "llm_ports.adapters.numpy_knn": ("knn", "numpy"),
     "llm_ports.adapters.otel": ("otel", "opentelemetry"),
-    "llm_ports.adapters.pluggy": ("market", "pluggy"),
     "llm_ports.adapters.pydantic_ai": ("pydantic-ai", "pydantic_ai"),
     "llm_ports.adapters.pydantic_evals": ("evals", "pydantic_evals"),
     "llm_ports.adapters.rapidfuzz": ("fuzzy", "rapidfuzz"),
     "llm_ports.adapters.scoringrules": ("scoringrules", "scoringrules"),
     "llm_ports.adapters.sqlglot": ("sql", "sqlglot"),
     "llm_ports.testing.langfuse": ("langfuse", "httpx"),  # needs httpx at import, the SDK when built
-}
-#: Each re-export of learn-kit (DEPRECATED since 1.64.0) and the learn-kit extra its message names.
-MOVED = {
-    "llm_ports.adapters.mlflow": "mlflow",
-    "llm_ports.adapters.optuna": "optuna",
-    "llm_ports.adapters.river": "river",
-    "llm_ports.adapters.sklearn": "sklearn",
-    "llm_ports.adapters.venn_abers": "venn-abers",
 }
 
 
@@ -162,30 +153,6 @@ def test_an_adapter_without_its_extra_names_the_install_line(module: str) -> Non
     out = subprocess.run([sys.executable, "-c", f"import {module}"], capture_output=True, text=True, check=False)
     assert out.returncode != 0
     assert f"pip install 'llm-ports[{extra}]'" in out.stderr
-
-
-@pytest.mark.parametrize("module", sorted(MOVED))
-def test_a_re_export_without_learn_kit_names_the_groundwork_tag(module: str) -> None:
-    if _installed("learn_kit"):
-        pytest.skip("learn-kit is installed")
-    out = subprocess.run([sys.executable, "-c", f"import {module}"], capture_output=True, text=True, check=False)
-    assert out.returncode != 0
-    assert _extras.LEARN_KIT_TAG in out.stderr
-    assert f"learn-kit[{MOVED[module]}]" in out.stderr
-
-
-def test_moved_rewrites_only_a_missing_learn_kit() -> None:
-    with pytest.raises(ModuleNotFoundError, match=r"^learn_kit is not installed; .*learn-kit\[sql\]") as info:
-        with _extras.moved("sql"):
-            raise ModuleNotFoundError("No module named 'learn_kit.x'", name="learn_kit.x")
-    assert info.value.name == "learn_kit.x"
-    assert isinstance(info.value.__cause__, ModuleNotFoundError)
-    with pytest.raises(ModuleNotFoundError, match=r"^No module named 'sklearn'$"):
-        with _extras.moved("sklearn"):
-            raise ModuleNotFoundError("No module named 'sklearn'", name="sklearn")
-    with pytest.raises(ModuleNotFoundError, match=r"^unnamed$"):
-        with _extras.moved("sklearn"):
-            raise ModuleNotFoundError("unnamed")
 
 
 def test_extra_rewrites_a_missing_module_and_keeps_its_name_and_cause() -> None:

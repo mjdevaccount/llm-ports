@@ -295,40 +295,8 @@
   "mcp_server",
   "mcp_tools"
  ],
- "llm_ports.adapters.mlflow": [
-  "MAX_MODEL_JSON",
-  "MAX_ROW_JSON",
-  "MlflowModelRegistry",
-  "MlflowRunLedger",
-  "ROW_PARTS_TAG",
-  "ROW_TAG"
- ],
- "llm_ports.adapters.mlflow.ledger": [
-  "MAX_ROW_JSON",
-  "MlflowRunLedger",
-  "ROW_PARTS_TAG",
-  "ROW_TAG"
- ],
- "llm_ports.adapters.mlflow.registry": [
-  "MAX_MODEL_JSON",
-  "MlflowModelRegistry"
- ],
  "llm_ports.adapters.numpy_knn": [
   "exact_neighbours"
- ],
- "llm_ports.adapters.optuna": [
-  "ABSTAIN_P",
-  "APPEND_RETRIES",
-  "MIN_TRAIN",
-  "Range",
-  "SqlJournal",
-  "Tuned",
-  "Unavailable",
-  "dashboard_app",
-  "journal_storage",
-  "objective_brier",
-  "serve_dashboard",
-  "tune"
  ],
  "llm_ports.adapters.otel": [
   "DEFAULT_OPERATION",
@@ -347,28 +315,6 @@
   "gen_ai_span",
   "record_gen_ai",
   "span_name"
- ],
- "llm_ports.adapters.pluggy": [
-  "Loaded",
-  "PACKS_PIN_ENV",
-  "PROJECT",
-  "PROVIDERS_PIN_ENV",
-  "PROVIDERS_PROJECT",
-  "PackLoad",
-  "PackLoadError",
-  "PackOutcome",
-  "PackSpec",
-  "PackStage",
-  "PluginLoadError",
-  "PluginStage",
-  "ProviderHooks",
-  "builtin",
-  "failed",
-  "hookimpl",
-  "load_packs",
-  "load_providers",
-  "packs_loaded",
-  "provider_hookimpl"
  ],
  "llm_ports.adapters.pydantic_ai": [
   "CALLER_CONFIG_ERRORS",
@@ -447,19 +393,10 @@
   "echo_score",
   "echoes_rubric"
  ],
- "llm_ports.adapters.river": [
-  "FEATURE_EPS",
-  "RiverLogitPool",
-  "WARMUP"
- ],
  "llm_ports.adapters.scoringrules": [
   "brier_score",
   "crps_normal",
   "interval_score"
- ],
- "llm_ports.adapters.sklearn": [
-  "IsotonicCalibrator",
-  "MIN_PAIRS"
  ],
  "llm_ports.adapters.sqlglot": [
   "FORBIDDEN_NODES",
@@ -467,10 +404,6 @@
   "SqlGuardError",
   "SqlGuardPolicy",
   "guard"
- ],
- "llm_ports.adapters.venn_abers": [
-  "MIN_PAIRS",
-  "VennAbersCalibrator"
  ],
  "llm_ports.call": [
   "AdmitHook",
@@ -501,6 +434,7 @@
   "grounded",
   "json_output",
   "models",
+  "plugins",
   "providers",
   "request_for",
   "require_ok",
@@ -584,12 +518,20 @@
   "parse_models",
   "parse_providers"
  ],
+ "llm_ports.call.plugins": [
+  "BUILTIN",
+  "PluginLoadError",
+  "PluginStage",
+  "builtin",
+  "hookimpl",
+  "load_providers"
+ ],
  "llm_ports.call.providers": [
   "Backends",
   "BuildDeps",
   "Built",
   "DuplicateProvider",
-  "ENTRY_POINT_GROUP",
+  "GROUP",
   "Loaded",
   "ProviderFactory",
   "ProviderRegistry",
@@ -1084,8 +1026,8 @@
   "CATEGORY_DISABLED",
   "CODE_OWNED",
   "DuplicateAction",
-  "ENTRY_POINT_GROUP",
   "GATE_UNREAD",
+  "GROUP",
   "Gate",
   "GateCache",
   "Handler",
@@ -1095,6 +1037,12 @@
   "MirrorRow",
   "NO_CALLS",
   "OPERATOR_TUNED",
+  "PackLoad",
+  "PackLoadError",
+  "PackOutcome",
+  "PackStage",
+  "PluginLoadError",
+  "PluginStage",
   "PrunableMirror",
   "PruneReport",
   "SILENCE_CLOCKS",
@@ -1106,7 +1054,11 @@
   "SyncReport",
   "TRAFFIC_EVIDENCE",
   "UNKNOWN",
+  "failed",
+  "hookimpl",
   "judge_spend",
+  "load_packs",
+  "packs_loaded",
   "parse_interval",
   "parse_names",
   "prune_mirror",

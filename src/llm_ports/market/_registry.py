@@ -6,8 +6,7 @@ decorator builds an `ActionSpec`, refuses one nothing could judge (`refusal`), a
 
 The registry is a `MutableMapping[(feature, action), ActionSpec]`, so test teardown keeps working:
 `reg.pop(key, None)`, `del reg[key]`, `reg.clear()`. A raw item write passes the same guard as
-`add`. Packs from other distributions join through `include` (or the pluggy adapter's
-`load_packs`, which calls it). The composition root calls `freeze()` once everything is loaded.
+`add`. Packs join through `include` (or `load_packs`, which calls it). The composition root calls `freeze()` once everything is loaded.
 
 Invariants:
     - A refused declaration raises `ValueError` at decoration (import time) and registers nothing;
