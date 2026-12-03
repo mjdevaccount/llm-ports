@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import types
 from typing import Any
 
 import pytest
@@ -51,9 +52,10 @@ def test_not_strict_names_every_stage_and_the_rest_still_load() -> None:
         ("not_a_registry", broken.not_a_registry),
         ("reports", good),
         ("conflicts", broken.conflicts),
-        ("reports", other),
+        ("reports", types.SimpleNamespace()),
         ("misspelled", broken.misspelled),
         ("audit", other),
+        ("good_again", good),
     ]
     loads = load_packs(reg, builtins=builtins, on_event=events, strict=False)
     assert [(load.name, load.outcome, load.stage) for load in loads] == [
@@ -66,6 +68,7 @@ def test_not_strict_names_every_stage_and_the_rest_still_load() -> None:
         ("reports", "failed", "join"),
         ("misspelled", "failed", "validate"),
         ("audit", "ok", None),
+        ("good_again", "failed", "join"),
     ], "every pack is recorded, in the order given"
     reasons = [load.reason or "" for load in loads]
     assert reasons[0] == "implements no market_actions hook"
@@ -73,9 +76,10 @@ def test_not_strict_names_every_stage_and_the_rest_still_load() -> None:
     assert reasons[2] == "RuntimeError: pack build failed"
     assert reasons[3] == "market_actions returned dict, not an ActionRegistry"
     assert "report.weekly" in reasons[5] and "'reports'" in reasons[5] and "'conflicts'" in reasons[5]
-    assert reasons[6] == "two built-ins share the name"
+    assert reasons[6] == "two built-ins share the name 'reports'"
+    assert reasons[9] == "the same plugin is handed in as 'reports' and 'good_again'"
     assert len(reg) == 3, "the two good packs joined; the conflicting one added nothing"
-    assert len(failed(loads)) == 7
+    assert len(failed(loads)) == 8
     warned = [
         fields for level, event, fields in events.seen if event == "market_pack_failed" and level == logging.WARNING
     ]

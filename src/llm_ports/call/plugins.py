@@ -33,13 +33,13 @@ from __future__ import annotations
 import inspect
 import logging
 from collections.abc import Callable, Sequence
-from typing import Any, Literal
+from typing import Any, Literal, overload
 
 from llm_ports.call.providers import GROUP, DuplicateProvider, Loaded, ProviderFactory, ProviderRegistry
 from llm_ports.observability import EventHook, guarded_events
 
 #: Where a plugin failed, as `PluginLoadError` names it.
-PluginStage = Literal["import", "register", "hook", "duplicate", "pending"]
+PluginStage = Literal["register", "hook", "duplicate", "pending"]
 #: The origin a built-in plugin records.
 BUILTIN = "builtin"
 
@@ -60,11 +60,40 @@ class PluginLoadError(ImportError):
         self.stage: PluginStage = stage
 
 
-def hookimpl[F: Callable[..., Any]](fn: F) -> F:
+#: `hookimpl` options a 1.x (pluggy) plugin may still pass: accepted and ignored, since load order
+#: is the order the caller hands plugins in.
+_IGNORED_OPTIONS = frozenset({"tryfirst", "trylast", "optionalhook"})
+#: `hookimpl` options whose meaning the built-in loaders do not have: refused when the plugin is
+#: imported, so a plugin that relied on one fails loudly instead of loading wrong.
+_REFUSED_OPTIONS = {
+    "specname": "the loader finds a hook by its function's name; name the function after the hook",
+    "hookwrapper": "there is no hook chain to wrap; a plugin's hook is called once",
+    "wrapper": "there is no hook chain to wrap; a plugin's hook is called once",
+}
+
+
+@overload
+def hookimpl[F: Callable[..., Any]](fn: F, /) -> F: ...
+@overload
+def hookimpl[F: Callable[..., Any]](fn: None = None, /, **options: object) -> Callable[[F], F]: ...
+def hookimpl(fn: Callable[..., Any] | None = None, /, **options: object) -> Any:
     """Mark a plugin's hook function. Returns it unchanged.
 
-    The marker documents intent; the loader finds the hook by its name.
+    The marker documents intent; the loader finds the hook by its name. Both `@hookimpl` and
+    `@hookimpl()` work. `tryfirst`, `trylast` and `optionalhook`, which a 1.x plugin may pass,
+    are accepted and ignored (load order is the caller's).
+
+    Raises:
+        TypeError: `specname`, `hookwrapper` or `wrapper` (the loaders have no such thing), or an
+            option the marker does not know.
     """
+    for option in options:
+        if option in _REFUSED_OPTIONS:
+            raise TypeError(f"hookimpl({option}=...) is not supported: {_REFUSED_OPTIONS[option]}")
+        if option not in _IGNORED_OPTIONS:
+            raise TypeError(f"hookimpl() got an unexpected option {option!r}")
+    if fn is None:
+        return lambda marked: marked
     return fn
 
 
@@ -93,20 +122,54 @@ def _hook_of(plugin: object, hook: str, *arguments: str) -> Callable[..., object
         The hook function.
 
     Raises:
-        _Refused: Stage `pending` (no callable `hook`) or `register` (a coroutine or generator
-            function, or a signature that does not bind `arguments`).
+        _Refused: Stage `pending` (no callable `hook`, or looking it up raised) or `register` (a
+            coroutine or generator function, or a signature whose parameters are not exactly
+            `arguments`, passable by keyword: no other parameter, no `*args` or `**kwargs`).
     """
-    fn = getattr(plugin, hook, None)
+    try:
+        fn = getattr(plugin, hook, None)
+    except Exception as exc:  # a module's lazy `__getattr__` that raises for a name it does not hold
+        raise _Refused("pending", f"implements no {hook} hook (looking it up raised {_reason(exc)})") from exc
     if not callable(fn):
         raise _Refused("pending", f"implements no {hook} hook")
-    if inspect.iscoroutinefunction(fn) or inspect.isgeneratorfunction(fn) or inspect.isasyncgenfunction(fn):
+    target = fn if inspect.isroutine(fn) or inspect.isclass(fn) else type(fn).__call__
+    if any(
+        check(target)
+        for check in (inspect.iscoroutinefunction, inspect.isgeneratorfunction, inspect.isasyncgenfunction)
+    ):
         raise _Refused("register", f"{hook} must be a plain function")
+    taken = f"{hook} does not take exactly ({', '.join(arguments)})"
     try:
-        inspect.signature(fn).bind(**dict.fromkeys(arguments))
+        signature = inspect.signature(fn)
+        signature.bind(**dict.fromkeys(arguments))
     except (TypeError, ValueError) as exc:
-        raise _Refused("register", f"{hook} does not take ({', '.join(arguments)}): {exc}") from exc
+        raise _Refused("register", f"{taken}: {exc}") from exc
+    params = signature.parameters.values()
+    if {p.name for p in params} != set(arguments) or any(
+        p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD, p.POSITIONAL_ONLY) for p in params
+    ):
+        raise _Refused("register", f"{taken}: it takes {signature}")
     checked: Callable[..., object] = fn
     return checked
+
+
+def _duplicates(builtins: Sequence[tuple[str, object]]) -> dict[int, str]:
+    """Index -> why, for each built-in that repeats an earlier one's name or object.
+
+    Found before anything loads, so a strict load refuses with the registry untouched. The same
+    object under two names would otherwise join twice (a pack's identical specs are no clash).
+    """
+    names: dict[str, int] = {}
+    objects: dict[int, str] = {}
+    found: dict[int, str] = {}
+    for index, (name, plugin) in enumerate(builtins):
+        if name in names:
+            found[index] = f"two built-ins share the name {name!r}"
+        elif id(plugin) in objects:
+            found[index] = f"the same plugin is handed in as {objects[id(plugin)]!r} and {name!r}"
+        names.setdefault(name, index)
+        objects.setdefault(id(plugin), name)
+    return found
 
 
 def _emit_loaded(emit: EventHook, loaded: Loaded) -> None:
@@ -148,13 +211,14 @@ def load_providers(
 
     Raises:
         PluginLoadError: The first plugin that failed, naming its stage; a kind registered by two
-            plugins is `duplicate` and names both.
+            plugins, a name given twice or one plugin given under two names is `duplicate` (found
+            before anything loads).
     """
+    for index, why in _duplicates(builtins).items():
+        raise PluginLoadError(why, group=GROUP, plugin=builtins[index][0], stage="duplicate")
     store = ProviderRegistry()
     names: list[str] = []
     for name, plugin in builtins:
-        if name in names:
-            raise PluginLoadError("two built-ins share the name", group=GROUP, plugin=name, stage="duplicate")
         try:
             hook = _hook_of(plugin, "register_providers", "register")
         except _Refused as refused:

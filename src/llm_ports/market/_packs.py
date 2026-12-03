@@ -37,7 +37,16 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from llm_ports.call.plugins import BUILTIN, PluginLoadError, PluginStage, _emit_loaded, _hook_of, _reason, _Refused
+from llm_ports.call.plugins import (
+    BUILTIN,
+    PluginLoadError,
+    PluginStage,
+    _duplicates,
+    _emit_loaded,
+    _hook_of,
+    _reason,
+    _Refused,
+)
 from llm_ports.call.providers import Loaded
 from llm_ports.market._registry import ActionRegistry, DuplicateAction
 from llm_ports.observability import EventHook, guarded_events
@@ -140,28 +149,35 @@ def load_packs(
         raise RuntimeError(f"action registry {registry.name!r} is frozen; load packs into it once, before freezing")
     emit = guarded_events(on_event, "llm_ports.market")
     blocked = set(block)
-    seen: set[str] = set()
+    active = [(index, entry) for index, entry in enumerate(builtins) if entry[0] not in blocked]
+    repeated = {active[k][0]: why for k, why in _duplicates([entry for _, entry in active]).items()}
+
+    def refuse(name: str, fail: _Fail) -> PackLoad:
+        load = PackLoad(name, "failed", stage=fail.pack_stage, reason=str(fail)[:300])
+        emit(
+            logging.WARNING,
+            "market_pack_failed",
+            {"pack": name, "stage": load.stage, "plugin_stage": fail.stage, "reason": load.reason},
+        )
+        if strict:
+            raise PackLoadError(str(fail), group=GROUP, plugin=name, stage=fail.stage) from fail.__cause__
+        return load
+
+    if strict and repeated:  # refused before any pack joins, so the registry is untouched
+        first = min(repeated)
+        refuse(builtins[first][0], _Fail("duplicate", "join", repeated[first]))
     loads: list[PackLoad] = []
-    for name, pack in builtins:
+    for index, (name, pack) in enumerate(builtins):
         if name in blocked:
             loads.append(PackLoad(name, "blocked"))
             emit(logging.INFO, "market_pack_blocked", {"pack": name})
             continue
         try:
-            if name in seen:
-                raise _Fail("duplicate", "join", "two built-ins share the name")
-            seen.add(name)
+            if index in repeated:
+                raise _Fail("duplicate", "join", repeated[index])
             actions = _join(name, pack, registry)
         except _Fail as fail:
-            load = PackLoad(name, "failed", stage=fail.pack_stage, reason=str(fail)[:300])
-            emit(
-                logging.WARNING,
-                "market_pack_failed",
-                {"pack": name, "stage": load.stage, "plugin_stage": fail.stage, "reason": load.reason},
-            )
-            if strict:
-                raise PackLoadError(str(fail), group=GROUP, plugin=name, stage=fail.stage) from fail.__cause__
-            loads.append(load)
+            loads.append(refuse(name, fail))
             continue
         loads.append(PackLoad(name, "ok", actions=actions))
         emit(logging.INFO, "market_pack_loaded", {"pack": name, "actions": list(actions)})
