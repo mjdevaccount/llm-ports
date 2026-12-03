@@ -39,13 +39,19 @@ Invariants:
     - The operator-facing reason strings are the consumer's (`reasons=`); `REASONS` is a neutral
       default.
 
-Rationale: ADR-0045.
+Two ready parts sit beside the Protocol (ADR-0053): `GatewayOracle`, the reading for a
+deployment with no local server (the gateway IS the plane: up when it answers, dark when its probe
+broke, never busy), and `InFlight`, an in-process count of calls holding the local server, which a
+consumer folds into `busy`.
+
+Rationale: ADR-0045, ADR-0053.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -286,6 +292,110 @@ def classify(
     return Admission(ok, status or ("down" if cap.state == "down" else "ok"), code, reason)
 
 
+#: Called once per (state, telemetry) flip with the previous pair and the new reading.
+FlipHook = Callable[[tuple[str, str], Capacity], None]
+
+
+class GatewayOracle:
+    """A `CapacityOracle` for a deployment whose whole model plane is a gateway (no local server).
+
+    "Is the server there?" collapses to "is the gateway there?": `state` is `up` when the gateway
+    probe says `up`, `down` when it says `down`, and the reading is dark when the probe answered
+    `unknown` or raised. There is no `busy` (a cloud plane has no single server to be busy).
+    `gateway` mirrors the answer, so `classify`'s gateway rung never contradicts its server rung.
+
+    The work switch is read on its own: a switch that raises is `work_enabled=None`, never a dark
+    server. `on_flip` is required, so a consumer cannot wire the oracle without naming where a
+    flip lands; it is called once per (state, telemetry) change, never per read, and an exception
+    it raises is swallowed (a broken logger must not turn a reading into an error).
+
+    Attributes:
+        transitions: The flip bookkeeping (`TransitionLog`).
+    """
+
+    def __init__(
+        self,
+        gateway: Callable[[], Awaitable[Health]],
+        work_enabled: Callable[[], Awaitable[bool]],
+        *,
+        on_flip: FlipHook,
+    ) -> None:
+        """Bind the probes.
+
+        Args:
+            gateway: Asks the gateway once (a `Probe.probe`, say); `unknown` = the probe broke.
+            work_enabled: Reads the operator's work switch.
+            on_flip: Called with (previous (state, telemetry), new reading) on each flip.
+        """
+        self._gateway = gateway
+        self._work_enabled = work_enabled
+        self._on_flip = on_flip
+        self.transitions: TransitionLog = TransitionLog()
+
+    async def read(self) -> Capacity:
+        """Take one reading. Never raises.
+
+        Returns:
+            `up`/`down` with telemetry `ok` when the gateway answered; a dark reading naming why
+            when it did not.
+        """
+        try:
+            work: bool | None = bool(await self._work_enabled())
+        except Exception:
+            work = None
+        try:
+            health = await self._gateway()
+        except Exception as exc:
+            cap = observe(None, None, work, reason=f"gateway probe broke: {type(exc).__name__}")
+        else:
+            if health.state == "unknown":
+                cap = observe(None, None, work, reason=f"gateway probe broke: {health.reason or 'no reason'}")
+            else:
+                up = health.state == "up"
+                why = "gateway up" if up else f"gateway unreachable: {health.reason or 'no reason'}"
+                cap = observe(up, up, work, reason=why)
+        prev = self.transitions.flipped(cap)
+        if prev is not None:
+            with suppress(Exception):  # the hook is telemetry; a reading must still return
+                self._on_flip(prev, cap)
+        return cap
+
+
+class InFlight:
+    """How many calls are holding the local model server right now, counted in-process.
+
+    No single queue sees every call to a local server, so each client takes a `lease` around the
+    call and a scheduler that wants the server only when it is idle reads `count` (fold `count > 0`
+    into `observe(busy=...)`). One instance per process per server. Safe under asyncio without a
+    lock: the increments and decrements have no await between them. Not thread-safe.
+
+    Attributes:
+        count: Leases held now (never negative).
+    """
+
+    def __init__(self) -> None:
+        """Start at zero."""
+        self._n = 0
+
+    @property
+    def count(self) -> int:
+        """Leases held now."""
+        return self._n
+
+    @asynccontextmanager
+    async def lease(self) -> AsyncIterator[None]:
+        """Hold one lease for the body; released however the body ends (cancellation included).
+
+        Yields:
+            None.
+        """
+        self._n += 1
+        try:
+            yield
+        finally:
+            self._n -= 1
+
+
 __all__ = [
     "CODES",
     "REASONS",
@@ -293,6 +403,9 @@ __all__ = [
     "Capacity",
     "CapacityOracle",
     "Code",
+    "FlipHook",
+    "GatewayOracle",
+    "InFlight",
     "State",
     "Status",
     "Telemetry",

@@ -7,6 +7,18 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.60.0] - 2026-12-03
+
+### Added
+
+- `market.capacity.GatewayOracle`: the `CapacityOracle` for a deployment whose whole model plane is
+  a gateway. Reads an injected gateway probe (`ports.Health`; `unknown` or a raise is dark, never
+  `down`) and the work switch (read on its own: a raise is `work_enabled=None`), folds them through
+  `observe`, and calls a REQUIRED `on_flip` hook once per (state, telemetry) flip; a raising hook
+  never breaks the reading (ADR-0053).
+- `market.capacity.InFlight`: an in-process lease counter for calls holding the local model server
+  (`async with gauge.lease()`, `gauge.count`), released on error and cancellation.
+
 ## [1.59.0] - 2026-12-03
 
 ### Added
