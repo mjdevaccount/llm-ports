@@ -26,6 +26,18 @@
     options:
       show_root_heading: false
 
+## `llm_ports.adapters.litellm_proxy.health`
+
+::: llm_ports.adapters.litellm_proxy.health
+    options:
+      show_root_heading: false
+
+## `llm_ports.adapters.litellm_proxy.routes`
+
+::: llm_ports.adapters.litellm_proxy.routes
+    options:
+      show_root_heading: false
+
 ## `llm_ports.adapters.gepa`
 
 ::: llm_ports.adapters.gepa

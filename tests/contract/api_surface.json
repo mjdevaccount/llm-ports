@@ -198,6 +198,32 @@
   "cost_from_headers",
   "retry_hint_s"
  ],
+ "llm_ports.adapters.litellm_proxy.health": [
+  "GatewayHealth",
+  "GatewayHealthProbe",
+  "HealthStatus",
+  "LIVELINESS_PATH",
+  "MODELS_PATH",
+  "RecentBypass"
+ ],
+ "llm_ports.adapters.litellm_proxy.routes": [
+  "COUNT_PATH",
+  "GatewayConfig",
+  "INFO_PATH",
+  "Judge",
+  "LOCAL_FALLBACKS",
+  "NO_KEY_MESSAGE",
+  "RouteAuth",
+  "RouteAuthProbe",
+  "RouteResult",
+  "RouteSelector",
+  "RouteStatus",
+  "RouteVerdict",
+  "VENDOR_COUNTERS",
+  "judge_count",
+  "summarise_routes",
+  "vendor_chat_routes"
+ ],
  "llm_ports.adapters.mcp": [
   "ADDITIVE",
   "DESTRUCTIVE",
