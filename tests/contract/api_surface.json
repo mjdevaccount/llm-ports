@@ -84,6 +84,9 @@
   "optimize"
  ],
  "llm_ports.adapters.http": [
+  "CallOutcome",
+  "FailoverState",
+  "FailoverTransport",
   "GrounderUnavailable",
   "HttpGrounder",
   "HttpProbe",
@@ -92,10 +95,25 @@
   "INDEXED_LISTS",
   "IndexOrderedTransport",
   "PROBE_DEADLINE_S",
+  "RecordingTransport",
+  "failover",
   "grounder",
   "probe",
+  "recording",
   "reranker",
   "token_count"
+ ],
+ "llm_ports.adapters.http.failover": [
+  "DROP_EXTENSIONS",
+  "DROP_HEADERS",
+  "FAILOVER",
+  "FAILOVER_HOOK_FAILED",
+  "FailoverState",
+  "FailoverTransport",
+  "RESEND",
+  "STICKY",
+  "UNREACHABLE",
+  "leg"
  ],
  "llm_ports.adapters.http.grounder": [
   "GrounderUnavailable",
@@ -105,6 +123,19 @@
  "llm_ports.adapters.http.probe": [
   "HttpProbe",
   "PROBE_DEADLINE_S"
+ ],
+ "llm_ports.adapters.http.recording": [
+  "CallOutcome",
+  "FINISH_FAILED",
+  "PHASES",
+  "RecordingTransport",
+  "SESSION_FAILED",
+  "STREAM_HOLD_S",
+  "Session",
+  "body_usage",
+  "is_stream_request",
+  "phase_bound_s",
+  "sse_usage"
  ],
  "llm_ports.adapters.http.reranker": [
   "DEFAULT_TIMEOUT_S",
