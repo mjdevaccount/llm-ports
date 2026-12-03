@@ -6,6 +6,8 @@ date: 2026-11-11
 # The model table: schema 2 states what each model can do and who serves it, by name; providers and packs load through one strict plugin contract
 
 Decided in the release after 1.22.0. Amends ADR-0018 (duplicate declarations, pack loading).
+Amended by ADR-0056: in decision 7, reading either installed group is deprecated (it warns), and
+the next major takes built-ins only.
 
 ## Context and problem statement
 

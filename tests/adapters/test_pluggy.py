@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import logging
+import warnings
 from importlib.metadata import EntryPoint
 from typing import Any
 
@@ -237,9 +238,33 @@ def test_load_providers_reads_the_installed_group_when_no_list_is_given(monkeypa
         return [_ep("a", f"{KINDS}:alpha", PROVIDERS_GROUP)]
 
     monkeypatch.setattr(importlib.metadata, "entry_points", installed)
-    store = load_providers(on_event=Events())
+    with pytest.warns(DeprecationWarning, match=r"llm_ports\.providers: entry points installed \(a\)") as caught:
+        store = load_providers(on_event=Events())
+    assert caught[0].filename == __file__, "the warning is attributed to the caller of the loader"
     assert asked == [PROVIDERS_GROUP] and list(store) == ["alpha"]
     assert store.loaded.plugins == ("a",)
+
+
+def test_an_entry_point_in_the_installed_pack_group_warns_and_still_loads(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(importlib.metadata, "entry_points", lambda *, group: [_ep("reports", f"{PACKS}.good", group)])
+    reg = ActionRegistry("main")
+    with pytest.warns(
+        DeprecationWarning, match=r"llm_ports\.market: entry points installed \(reports\).*ADR-0056"
+    ) as caught:
+        loads = load_packs(reg, on_event=Events())
+    assert caught[0].filename == __file__, "the warning is attributed to the caller of the loader"
+    assert [(load.name, load.outcome) for load in loads] == [("reports", "ok")] and len(reg) == 2
+
+
+def test_no_warning_without_an_installed_entry_point_or_with_an_explicit_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        assert load_packs(ActionRegistry("main"), group="llm_ports.market.tests_no_such_group", on_event=Events()) == ()
+        monkeypatch.setattr(importlib.metadata, "entry_points", lambda *, group: [_ep("x", f"{PACKS}.good", group)])
+        assert load_packs(ActionRegistry("main"), entry_points=(), on_event=Events()) == ()
+        assert len(load_providers(entry_points=(), on_event=Events())) == 0
+        loads = load_packs(ActionRegistry("main"), entry_points=[_ep("reports", f"{PACKS}.good")], on_event=Events())
+        assert [load.outcome for load in loads] == ["ok"]
 
 
 def test_a_provider_plugin_that_registers_a_non_factory_or_no_hook_fails_loudly() -> None:

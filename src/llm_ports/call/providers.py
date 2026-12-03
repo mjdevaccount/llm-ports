@@ -10,8 +10,8 @@ kind's `ProviderFactory`, and returns `Backends`, which a consumer's facade asks
     backends = build(TABLE, urls=topology, secrets=vault.get, deps=BuildDeps(), factories=providers)
     res = await call.generate(ROLE, prompt=text, generator=backends.generator_for(ROLE.tier))
 
-Kinds arrive through the provider registry (`adapters.pluggy.load_providers`, entry-point group
-`ENTRY_POINT_GROUP`), or as a plain mapping in a test. Only the core types live here: no vendor
+Kinds arrive through the provider registry (`adapters.pluggy.load_providers`, as built-ins; its
+entry-point group `ENTRY_POINT_GROUP` is deprecated, ADR-0056), or as a plain mapping in a test. Only the core types live here: no vendor
 library and no entry-point reading.
 
 Invariants:

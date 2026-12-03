@@ -16,7 +16,7 @@ pip install "llm-ports[pydantic-ai]"
 The core needs only pydantic, jinja2 and pyyaml. Each integration is an extra: `pydantic-ai`
 (generator, embedder, replay) · `http` (reranker, grounder client) · `langfuse` (tracer, prompt
 source, test rig) · `otel` (GenAI spans) · `evals` (pydantic-evals judge) · `sql` (SQL guard) ·
-`market` (work-market packs from other distributions, pluggy) · `mcp` (one `Tool` list served as
+`market` (the work-market pack loader, pluggy) · `mcp` (one `Tool` list served as
 an MCP server) · `agent-sdk` (the same list as Claude Agent SDK tools; the wheel bundles its CLI) ·
 `lettucedetect` (span grounder; large, pulls torch) · `all` (everything but `lettucedetect` and
 `agent-sdk`).
