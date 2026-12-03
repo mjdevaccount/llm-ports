@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import logging
+import warnings
 from typing import Any
 
 import pytest
 
-from llm_ports.call.plugins import BUILTIN, PluginLoadError, builtin, load_providers
+from llm_ports.call.plugins import BUILTIN, PluginLoadError, builtin, hookimpl, load_providers
 from llm_ports.call.providers import GROUP, Loaded
 from tests.call.provider_plugins import kinds
 from tests.market._events import Events
@@ -70,3 +71,80 @@ def test_a_module_level_function_is_a_plugin_too() -> None:
             register(kinds.Kind("mod"))
 
     assert list(load_providers(builtins=[("mod", Module)], on_event=Events())) == ["mod"]
+
+
+def test_hookimpl_marks_in_both_forms_and_ignores_the_ordering_options() -> None:
+    def hook(register: Any) -> None: ...
+
+    assert hookimpl(hook) is hook
+    assert hookimpl()(hook) is hook
+    assert hookimpl(tryfirst=True)(hook) is hook
+    assert hookimpl(trylast=True, optionalhook=True)(hook) is hook
+
+
+@pytest.mark.parametrize("option", ["specname", "hookwrapper", "wrapper"])
+def test_hookimpl_refuses_an_option_the_loaders_have_no_meaning_for(option: str) -> None:
+    with pytest.raises(TypeError, match=rf"hookimpl\({option}=\.\.\.\) is not supported"):
+        hookimpl(**{option: True})
+
+
+def test_hookimpl_refuses_an_unknown_option() -> None:
+    with pytest.raises(TypeError, match="unexpected option 'firstest'"):
+        hookimpl(firstest=True)
+
+
+def test_one_plugin_under_two_names_is_a_duplicate_found_before_any_load() -> None:
+    plugin = kinds.Alpha()
+    with pytest.raises(PluginLoadError, match="handed in as 'a' and 'again'") as caught:
+        load_providers(builtins=[("a", plugin), ("again", plugin)], on_event=Events())
+    assert (caught.value.plugin, caught.value.stage) == ("again", "duplicate")
+    with pytest.raises(PluginLoadError, match="share the name 'a'") as caught:
+        load_providers(builtins=[("a", kinds.Alpha()), ("a", kinds.Beta())], on_event=Events())
+    assert caught.value.stage == "duplicate"
+
+
+class _Star:
+    def register_providers(self, *args: Any, **kwargs: Any) -> None: ...
+
+
+class _Defaulted:
+    def register_providers(self, register: Any, extra: Any = None) -> None: ...
+
+
+class _PositionalOnly:
+    def register_providers(self, register: Any, /) -> None: ...
+
+
+class _Keywords:
+    def register_providers(self, **kwargs: Any) -> None: ...
+
+
+@pytest.mark.parametrize("plugin", [_Star(), _Defaulted(), _PositionalOnly(), _Keywords()])
+def test_a_hook_must_take_exactly_the_loaders_arguments(plugin: object) -> None:
+    with pytest.raises(PluginLoadError, match=r"does not take exactly \(register\)") as caught:
+        load_providers(builtins=[("odd", plugin)], on_event=Events())
+    assert caught.value.stage == "register"
+
+
+def test_a_lookup_that_raises_is_pending() -> None:
+    class Lazy:  # a module whose lazy `__getattr__` raises for a name it does not hold
+        def __getattr__(self, name: str) -> Any:
+            raise KeyError(name)
+
+    with pytest.raises(PluginLoadError, match="looking it up raised KeyError") as caught:
+        load_providers(builtins=[("lazy", Lazy())], on_event=Events())
+    assert caught.value.stage == "pending"
+
+
+def test_a_callable_object_with_an_async_call_is_refused_unawaited() -> None:
+    class AsyncCall:
+        async def __call__(self, register: Any) -> None: ...
+
+    class Plugin:
+        register_providers = AsyncCall()
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # a "coroutine was never awaited" warning fails the test
+        with pytest.raises(PluginLoadError, match="plain function") as caught:
+            load_providers(builtins=[("async", Plugin())], on_event=Events())
+    assert caught.value.stage == "register"

@@ -89,6 +89,27 @@ def test_not_strict_names_every_stage_and_the_rest_still_load() -> None:
     assert events.seen[-1][2]["names"] == ["reports", "audit"]
 
 
+@pytest.mark.parametrize(
+    ("builtins", "why"),
+    [
+        ([("reports", good), ("again", good)], "the same plugin is handed in as 'reports' and 'again'"),
+        ([("reports", good), ("reports", other)], "two built-ins share the name 'reports'"),
+    ],
+)
+def test_strict_refuses_a_repeated_pack_before_any_pack_joins(builtins: Any, why: str) -> None:
+    reg = ActionRegistry("main")
+    with pytest.raises(PackLoadError, match=why) as caught:
+        load_packs(reg, builtins=builtins, on_event=Events())
+    assert caught.value.stage == "duplicate"
+    assert len(reg) == 0 and not reg.frozen, "the registry is untouched"
+
+
+def test_a_blocked_pack_frees_its_name_for_the_next() -> None:
+    reg = ActionRegistry("main")
+    loads = load_packs(reg, block=["reports"], builtins=[("reports", good), ("again", good)], on_event=Events())
+    assert [load.outcome for load in loads] == ["blocked", "ok"]
+
+
 def test_a_pack_refused_by_the_registry_is_stage_register() -> None:
     reg = ActionRegistry("main", clocks=("office",))  # the good pack's actions use the wall clock
     loads = load_packs(reg, builtins=[("reports", good)], on_event=Events(), strict=False)

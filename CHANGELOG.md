@@ -30,12 +30,18 @@ A major: the removals 1.63.0 and 1.64.0 announced. Every other public name is un
   and `BUILTIN`; `llm_ports.market` holds `load_packs(registry, *, builtins, block, on_event,
   strict)`, `PackLoad`, `PackLoadError`, `PackOutcome`, `PackStage`, `failed`, `packs_loaded` and
   re-exports `hookimpl`, `PluginLoadError` and `PluginStage`.
-- Plugins load in the order of `builtins` (no longer sorted), two built-ins with one name raise
-  `duplicate`, and a hook is checked with `inspect`: no callable hook is `pending`; a coroutine or
-  generator function, or a signature that does not take exactly the loader's arguments, is
-  `register`; a provider hook that returns anything but None is `register`. `hookimpl` is an
-  identity marker, the loader finds the hook by its name. `PackStage` is `validate`, `pack` or
-  `join`; `PackLoad.origin` is always `builtin`.
+- Plugins load in the order of `builtins` (no longer sorted). Two built-ins with one name, or one
+  plugin object handed in under two names, raise `duplicate`, found before any plugin loads (a
+  strict load leaves the registry untouched). A hook is checked with `inspect`: no callable hook,
+  or a lookup that raises, is `pending`; a coroutine or generator function (an async `__call__`
+  included), or a signature whose parameters are not exactly the loader's arguments (no extra
+  defaulted parameter, no `*args` or `**kwargs`, nothing positional-only), is `register`; a
+  provider hook that returns anything but None is `register`. `hookimpl` is an identity marker,
+  the loader finds the hook by its name: `@hookimpl` and `@hookimpl()` both work, `tryfirst`,
+  `trylast` and `optionalhook` are accepted and ignored, and `specname`, `hookwrapper` and
+  `wrapper` raise `TypeError` when the plugin is imported. `PluginStage` is `register`, `hook`,
+  `duplicate` or `pending`; `PackStage` is `validate`, `pack` or `join`; `PackLoad.origin` is
+  always `builtin`.
 - `ENTRY_POINT_GROUP` is `GROUP` in `llm_ports.market` and `llm_ports.call.providers` (same values,
   `llm_ports.market` and `llm_ports.providers`): it names a loader in errors and events.
 - `llm_ports.learn` and `llm_ports.forecast` stay, frozen: the core (`evals`,
@@ -56,6 +62,10 @@ A major: the removals 1.63.0 and 1.64.0 announced. Every other public name is un
 | a pack found by the `llm_ports.market` entry-point group | the host imports it and hands it in as `(name, module)` |
 | `PackLoad.dist`, `PackLoad(name, dist, outcome, ...)` | gone; `PackLoad(name, outcome, ...)` |
 | `ENTRY_POINT_GROUP` | `GROUP` |
+| `@hookimpl(specname="market_actions") def build(): ...` | name the function after the hook: `@hookimpl def market_actions(): ...` |
+| `@hookimpl(hookwrapper=True)` / `wrapper=True` | unsupported: a hook is called once, with no chain to wrap; wrap in the host |
+| one plugin object handed in under two names | hand it in once |
+| a hook with an extra defaulted parameter, `*args`/`**kwargs`, or fewer arguments than the spec (pluggy allowed a subset) | take exactly the loader's arguments: `register_providers(register)`, `market_actions()` |
 | `pip install 'llm-ports[market]'` / `[forecast]` / `[sklearn]` / `[mlflow]` | `llm-ports` / learn-kit's extras |
 
 ## [1.64.0] - 2026-12-03

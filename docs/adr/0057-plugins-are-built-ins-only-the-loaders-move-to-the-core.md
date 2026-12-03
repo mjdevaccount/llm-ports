@@ -39,11 +39,20 @@ is a second set of rules for the same job.
    identity marker `hookimpl`, `builtin` and `load_providers(*, builtins, on_event)`.
    `llm_ports.market` holds `load_packs(registry, *, builtins, block, on_event, strict)`,
    `PackLoad`, `PackLoadError`, `failed`, `packs_loaded` and re-exports `hookimpl`.
-2. A plugin is any object or module with the hook function. The hook check is: callable (else
-   stage `pending`), a plain function (a coroutine or generator function is stage `register`),
-   and its signature binds exactly the arguments the loader passes (else `register`). A provider
-   hook that returns anything but None registered nothing and is refused at `register`.
-3. Load order is the order of `builtins`. Two built-ins with one name are a `duplicate`.
+2. A plugin is any object or module with the hook function. The hook check is: callable, and
+   looking it up does not raise (else stage `pending`); a plain function (a coroutine or generator
+   function, or an object whose `__call__` is one, is stage `register`); and its parameters are
+   exactly the arguments the loader passes, each passable by keyword, with no extra defaulted
+   parameter and no `*args` or `**kwargs` (else `register`). That is stricter than pluggy, which
+   let a hook take a subset of the spec's arguments: the hooks here have one argument or none, so
+   a subset is a hook that cannot do its job. A provider hook that returns anything but None registered nothing and is
+   refused at `register`. `hookimpl` works as `@hookimpl` and `@hookimpl()`; it accepts and
+   ignores pluggy's ordering options (`tryfirst`, `trylast`, `optionalhook`) and raises
+   `TypeError` at import for `specname`, `hookwrapper` and `wrapper`, whose meaning the loaders
+   do not have.
+3. Load order is the order of `builtins`. Two built-ins with one name, or one plugin object under
+   two names, are a `duplicate`, found before any plugin loads, so a strict load that refuses one
+   leaves the registry untouched.
 4. The pin (`pin=`, `LLM_PORTS_PLUGINS`, `LLM_PORTS_PROVIDERS`) and the `import` stage go: the
    caller's list is the selection, and the caller imported each plugin before handing it in.
    `block` stays on `load_packs`.
@@ -60,5 +69,8 @@ is a second set of rules for the same job.
 - A host that wants plugins from other distributions finds and imports them with its own engine
   and hands them in as `(name, plugin)`; which distribution a plugin came from is that engine's
   report to make.
+- A plugin that also holds a misspelled marked hook beside a correct one is no longer caught:
+  pluggy's `check_pending` refused a marked function no spec named, and the identity marker
+  records nothing to check. The correct hook still loads; the misspelled one is dead code.
 - The conformance tests (`tests/contract/test_plugin_conformance.py`) run the same rules against
   both loaders.

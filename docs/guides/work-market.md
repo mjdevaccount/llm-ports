@@ -124,7 +124,8 @@ The scheduler's process calls `load_packs` once at boot, and the load freezes `r
 finishes, so declare the process's own actions before it (or pass them as `builtins`). Packs load
 in the order given; `block` names packs to skip, recorded as `blocked`. `hookimpl` is an identity
 marker: the loader finds the hook by its name and checks that it is a plain function that takes
-no argument.
+exactly no argument (no defaulted parameter, no `*args` or `**kwargs`). Handing one pack in
+twice, under one name or two, is a `duplicate`.
 
 `load_packs` raises `PackLoadError` on the first pack that fails, naming the group, the pack and
 the stage (`register`, `hook`, `duplicate`, `pending`), so a missing producer stops the boot.
