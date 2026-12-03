@@ -72,7 +72,7 @@ def _refusal(
     if run_ref is not None and not isinstance(run_ref, str):
         return f"run_ref must be a str or None, not {type(run_ref).__name__}"
     try:
-        json.dumps(dict(model))
+        json.dumps(dict(model), sort_keys=True)  # what every registry writes: mixed key types refuse here
     except (TypeError, ValueError) as exc:
         return f"model not JSON-able: {exc}"
     return None

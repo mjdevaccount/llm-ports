@@ -7,6 +7,43 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.64.0] - 2026-12-03
+
+### Deprecated
+
+- `adapters.sklearn`, `adapters.venn_abers`, `adapters.river`, `adapters.optuna` and
+  `adapters.mlflow` are re-exports of groundwork's `learn-kit` (`learn_kit.adapters.*`, tag
+  `learn-kit-v0.4.0`), no longer copies. Importing one warns `DeprecationWarning`, attributed to
+  the importer, naming the new home; llm-ports 2.0 removes them. Every name in the fitting
+  adapters IS learn-kit's object. `adapters.mlflow`'s `MlflowRunLedger` and `MlflowModelRegistry`
+  are learn-kit's classes with the default `namespace="llm_ports"` (and registry experiment
+  `llm_ports.registry`), so every tag and artifact path keeps its name and a store written before
+  1.64.0 reads unchanged; `ROW_TAG`, `ROW_PARTS_TAG`, `MAX_ROW_JSON` and `MAX_MODEL_JSON` stay.
+
+### Changed
+
+- These five modules now need `learn-kit` installed beside their extra. learn-kit is released as a
+  groundwork tag, not on PyPI, and PyPI refuses a direct-reference requirement, so no extra here
+  can name it: with only `pip install 'llm-ports[sklearn]'` the import fails, and the message names
+  the tag and the learn-kit extra to install. The extras keep their vendor requirements.
+- The values they return are learn-kit's and honesty-stats' types: field for field the frozen
+  `llm_ports.learn` / `llm_ports.forecast` ones, and `llm_ports.learn.loop.run` and
+  `testing.conformance` take them as before, but they are not instances of the `llm_ports` classes.
+- Their behaviour suites moved with them; here `tests/adapters/test_moved_ml.py` holds that each
+  name is learn-kit's and that the import warns, and the MLflow suite still runs against a real
+  server and SQLite under the `llm_ports` namespace.
+
+### Fixed
+
+- `learn.registry`: a `model` whose keys mix types (`{1: "a", "b": 2}`) is a `request_fault`. The
+  refusal check serialised it unsorted while the JSON-lines registry writes sorted keys, so
+  `JsonlModelRegistry.register` raised `TypeError` (and `MemoryModelRegistry` stored it).
+  `testing.conformance.check_model_registry` checks the case under `non_json_never_raises`: the
+  conformance suite is TIGHTER, so a third-party registry that refused only plain-JSON failures
+  and passed 1.63.0 fails it now (dump with `sort_keys=True` in the refusal check to pass).
+- The MLflow suite's "another writer created the experiment first" test now misses on its first
+  look, so the race branch it names runs (it found the experiment at once and never did).
+
 ## [1.63.0] - 2026-12-03
 
 ### Deprecated

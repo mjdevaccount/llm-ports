@@ -1554,8 +1554,8 @@ wheels = [
 
 [[package]]
 name = "honesty-stats"
-version = "0.1.0"
-source = { git = "https://github.com/mjdevaccount/groundwork?subdirectory=packages%2Fhonesty-stats&tag=learn-kit-v0.1.0#25d559338f842d05f88d257d33eb80050c0ac022" }
+version = "0.5.0"
+source = { git = "https://github.com/mjdevaccount/groundwork?subdirectory=packages%2Fhonesty-stats&tag=learn-kit-v0.4.0#2979705d60901b1d1ac0557b5fbae0f28af5f6c1" }
 dependencies = [
     { name = "numpy" },
     { name = "scipy" },
@@ -2162,16 +2162,28 @@ wheels = [
 
 [[package]]
 name = "learn-kit"
-version = "0.1.0"
-source = { git = "https://github.com/mjdevaccount/groundwork?subdirectory=packages%2Flearn-kit&tag=learn-kit-v0.1.0#25d559338f842d05f88d257d33eb80050c0ac022" }
+version = "0.4.0"
+source = { git = "https://github.com/mjdevaccount/groundwork?subdirectory=packages%2Flearn-kit&tag=learn-kit-v0.4.0#2979705d60901b1d1ac0557b5fbae0f28af5f6c1" }
 dependencies = [
     { name = "honesty-stats" },
 ]
 
 [package.optional-dependencies]
-all = [
+mlflow = [
+    { name = "alembic" },
+    { name = "mlflow-skinny" },
+    { name = "sqlalchemy" },
+]
+optuna = [
     { name = "optuna" },
+]
+river = [
     { name = "river" },
+]
+sklearn = [
+    { name = "scikit-learn" },
+]
+venn-abers = [
     { name = "scikit-learn" },
     { name = "venn-abers" },
 ]
@@ -2298,7 +2310,7 @@ wheels = [
 
 [[package]]
 name = "llm-ports"
-version = "1.63.0"
+version = "1.64.0"
 source = { editable = "." }
 dependencies = [
     { name = "jinja2" },
@@ -2420,7 +2432,7 @@ dev = [
     { name = "hypothesis" },
     { name = "import-linter" },
     { name = "langfuse" },
-    { name = "learn-kit", extra = ["all"] },
+    { name = "learn-kit", extra = ["mlflow", "optuna", "river", "sklearn", "venn-abers"] },
     { name = "mcp" },
     { name = "mlflow" },
     { name = "mlflow-skinny" },
@@ -2512,13 +2524,13 @@ dev = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "genai-prices", specifier = ">=0.2.3" },
     { name = "gepa", specifier = ">=0.1.4" },
-    { name = "honesty-stats", git = "https://github.com/mjdevaccount/groundwork?subdirectory=packages%2Fhonesty-stats&tag=learn-kit-v0.1.0" },
+    { name = "honesty-stats", git = "https://github.com/mjdevaccount/groundwork?subdirectory=packages%2Fhonesty-stats&tag=learn-kit-v0.4.0" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "httpx2", specifier = ">=2.12" },
     { name = "hypothesis", specifier = ">=6.170" },
     { name = "import-linter", specifier = ">=2.15" },
     { name = "langfuse", specifier = ">=5.0.2,<6" },
-    { name = "learn-kit", extras = ["all"], git = "https://github.com/mjdevaccount/groundwork?subdirectory=packages%2Flearn-kit&tag=learn-kit-v0.1.0" },
+    { name = "learn-kit", extras = ["sklearn", "venn-abers", "river", "optuna", "mlflow"], git = "https://github.com/mjdevaccount/groundwork?subdirectory=packages%2Flearn-kit&tag=learn-kit-v0.4.0" },
     { name = "mcp", specifier = ">=2.3" },
     { name = "mlflow", specifier = ">=3.18,<4" },
     { name = "mlflow-skinny", specifier = ">=3.18,<4" },

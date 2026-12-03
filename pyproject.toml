@@ -1,6 +1,6 @@
 [project]
 name = "llm-ports"
-version = "1.63.0"
+version = "1.64.0"
 description = "Thin Protocols for LLM work (Generator, Embedder, Reranker, Tracer, PromptSource, Judge, ...) and the one call path around them: roles from a tier table, prompt packs with a frozen content sha, per-call graders, named outcomes. Frameworks live behind the ports; pydantic-ai is the first adapter."
 readme = "README.md"
 license = "MIT"
@@ -69,7 +69,9 @@ sql = ["sqlglot>=30.22"]
 # `adapters.scoringrules` (interval score, CRPS), `adapters.sklearn` (the isotonic Calibrator),
 # `adapters.venn_abers` (the small-n Calibrator), `adapters.river` (the online logit-pool Combiner),
 # `adapters.optuna` (walk-forward hyperparameter search for a Combiner). Each pulls numpy and
-# scipy (optuna: numpy and SQLAlchemy); `forecast` installs all five.
+# scipy (optuna: numpy and SQLAlchemy); `forecast` installs all five. Since 1.64.0 all but
+# scoringrules are DEPRECATED re-exports of groundwork's learn-kit, which these extras cannot name
+# (a groundwork tag; PyPI refuses a direct reference): install learn-kit beside them.
 scoringrules = ["scoringrules>=0.11"]
 sklearn = ["scikit-learn>=1.9"]
 venn-abers = ["venn-abers>=1.5.4", "scikit-learn>=1.9"]
@@ -85,6 +87,7 @@ gepa = ["gepa>=0.1.4"]
 # `adapters.mlflow` (the RunLedger and ModelRegistry on MLflow tracking + model registry). The
 # skinny client is enough against a tracking server; SQLAlchemy and Alembic let it open a local
 # `sqlite:///` store with no server (MLflow 3 refuses its old file store by default). Not in `all`.
+# Since 1.64.0 a DEPRECATED re-export of learn-kit `[mlflow]`; install learn-kit beside it.
 mlflow = ["mlflow-skinny>=3.18,<4", "sqlalchemy>=2.0", "alembic>=1.13"]
 # `adapters.pluggy` (action packs and provider kinds from other distributions, found by entry
 # point). `llm_ports.market` and `llm_ports.call.providers` themselves are core and need no extra.
@@ -154,10 +157,12 @@ dev = [
     "hypothesis>=6.170",
     "mcp>=2.3",
     "claude-agent-sdk>=0.2.189",
-    # The new homes of `learn` / `forecast` and the fitting adapters, for the parity witness
-    # (tests/contract/test_moved_parity.py) only: dev-only, never a requirement (both load numpy, and
-    # PyPI refuses a direct reference). Pinned to ONE groundwork tag in [tool.uv.sources].
-    "learn-kit[all]",
+    # The new homes of `learn` / `forecast` and the fitting adapters: the parity witness
+    # (tests/contract/test_moved_parity.py) and the re-exports' suites (tests/adapters/test_moved_ml.py,
+    # test_mlflow.py). Dev-only, never a requirement (both load numpy, and PyPI refuses a direct
+    # reference). Pinned to ONE groundwork tag in [tool.uv.sources]. Only the extras re-exported
+    # here: learn-kit's `all` also pulls scikit-survival, which builds C extensions on most legs.
+    "learn-kit[sklearn,venn-abers,river,optuna,mlflow]",
     "honesty-stats",
 ]
 docs = [
@@ -395,5 +400,5 @@ precision = 1
 # learn-kit and honesty-stats from ONE groundwork tag: uv resolves learn-kit's honesty-stats from
 # groundwork's workspace at that commit, so a second tag for honesty-stats would be a conflicting URL.
 [tool.uv.sources]
-learn-kit = { git = "https://github.com/mjdevaccount/groundwork", tag = "learn-kit-v0.1.0", subdirectory = "packages/learn-kit" }
-honesty-stats = { git = "https://github.com/mjdevaccount/groundwork", tag = "learn-kit-v0.1.0", subdirectory = "packages/honesty-stats" }
+learn-kit = { git = "https://github.com/mjdevaccount/groundwork", tag = "learn-kit-v0.4.0", subdirectory = "packages/learn-kit" }
+honesty-stats = { git = "https://github.com/mjdevaccount/groundwork", tag = "learn-kit-v0.4.0", subdirectory = "packages/honesty-stats" }

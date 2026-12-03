@@ -14,6 +14,10 @@ The loop has four steps:
 | calibrate | `Calibrator`: `fit(X, y)`, then `predict_proba(X)`; a refused fit records `Insufficient` | core port; fitters in `adapters.sklearn` (isotonic) and `adapters.venn_abers` (small n) |
 | combine | `Combiner`: `predict_proba_one(x)`, `learn_one(x, y)`; `LogitPool` is the fixed baseline | core; `adapters.river.RiverLogitPool` learns online |
 
+The fitting adapters (`adapters.sklearn`, `adapters.venn_abers`, `adapters.river`,
+`adapters.optuna`) are deprecated re-exports of groundwork's `learn-kit` since 1.64.0
+(`learn_kit.adapters.*`, a groundwork tag, not on PyPI); llm-ports 2.0 removes them.
+
 Verbal confidence is learned per source: `HedgeMap` gives "likely" from each author the
 probability it has earned, shrunk toward the word's pooled rate when that author has few resolved
 uses of it. Ranges and distributions score through `adapters.scoringrules` (interval score, CRPS).
