@@ -87,15 +87,23 @@ async def test_an_error_reply_finishes_failed_with_the_read_response() -> None:
     assert o.error == "HTTP 429" and o.response is resp and o.response.json() == {"error": "budget"}
 
 
-async def test_a_plain_send_that_raises_propagates_through_the_session() -> None:
+@pytest.mark.parametrize("stream", [False, True])
+async def test_a_send_that_raises_reraises_through_its_session(stream: bool) -> None:
+    """Plain: the exception goes through the session's exit, nothing finished. Streamed: the held
+    session is finished with the error and exits normally."""
+
     def boom(r: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("refused", request=r)
 
     book = _Book()
     t = RecordingTransport(httpx.MockTransport(boom), session=book.session)
     with pytest.raises(httpx.ConnectError):
-        await t.handle_async_request(_req())
-    assert book.outcomes == [] and book.exited_with == [httpx.ConnectError]
+        await t.handle_async_request(_req(stream=stream))
+    if stream:
+        assert book.outcomes[0].error == "ConnectError: refused" and book.outcomes[0].status is None
+        assert book.exited_with == [None]
+    else:
+        assert book.outcomes == [] and book.exited_with == [httpx.ConnectError]
 
 
 async def test_a_stream_is_passed_up_and_its_session_held_until_the_body_closes() -> None:
@@ -154,18 +162,6 @@ async def test_a_streamed_error_reply_is_read_and_finished_failed() -> None:
     assert resp.status_code == 503 and resp.json() == {"error": "down"}
     assert book.events == ["open:stream", "close"]
     assert book.outcomes[0].error == "HTTP 503" and book.outcomes[0].response is not None
-
-
-async def test_a_streamed_send_that_raises_finishes_with_the_error_and_reraises() -> None:
-    def boom(r: httpx.Request) -> httpx.Response:
-        raise httpx.ConnectError("refused", request=r)
-
-    book = _Book()
-    t = RecordingTransport(httpx.MockTransport(boom), session=book.session)
-    with pytest.raises(httpx.ConnectError):
-        await t.handle_async_request(_req(stream=True))
-    assert book.outcomes[0].error == "ConnectError: refused" and book.outcomes[0].status is None
-    assert book.exited_with == [None]
 
 
 async def test_a_session_that_fails_to_open_fails_the_streamed_call() -> None:
