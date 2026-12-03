@@ -199,7 +199,12 @@
   "retry_hint_s"
  ],
  "llm_ports.adapters.mcp": [
+  "ADDITIVE",
+  "DESTRUCTIVE",
+  "FunctionTools",
+  "READ_ONLY",
   "RequestHook",
+  "Wrap",
   "mcp_server",
   "mcp_tools"
  ],

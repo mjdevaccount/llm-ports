@@ -7,6 +7,21 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.58.0] - 2026-12-03
+
+### Added
+
+- `adapters.mcp.FunctionTools`: typed functions served as MCP tools, each built by the SDK's
+  `Tool.from_function` (the same input schema, output schema and structured result as
+  `MCPServer.tool()`), each declaring its hints (`READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE`, or its
+  own `ToolAnnotations`; none is refused), all behind one `wrap` guard applied at registration
+  (ADR-0052).
+
+### Changed
+
+- `adapters.mcp.mcp_server`: `tools` defaults to none; new `functions=`, `instructions=` and
+  `**options` (passed to `MCPServer`); a name used twice across `tools` and `functions` is refused.
+
 ## [1.56.0] - 2026-12-02
 
 ### Added
