@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import functools
 import logging
+import types
 import warnings
 from typing import Any
 
@@ -88,6 +90,12 @@ def test_hookimpl_refuses_an_option_the_loaders_have_no_meaning_for(option: str)
         hookimpl(**{option: True})
 
 
+def test_hookimpl_accepts_pluggys_defaults_written_out() -> None:
+    def hook(register: Any) -> None: ...
+
+    assert hookimpl(specname=None, hookwrapper=False, wrapper=False)(hook) is hook
+
+
 def test_hookimpl_refuses_an_unknown_option() -> None:
     with pytest.raises(TypeError, match="unexpected option 'firstest'"):
         hookimpl(firstest=True)
@@ -148,3 +156,27 @@ def test_a_callable_object_with_an_async_call_is_refused_unawaited() -> None:
         with pytest.raises(PluginLoadError, match="plain function") as caught:
             load_providers(builtins=[("async", Plugin())], on_event=Events())
     assert caught.value.stage == "register"
+
+
+async def _async_hook(register: Any) -> None: ...
+
+
+def _generator_hook(register: Any) -> Any:
+    yield register
+
+
+@pytest.mark.parametrize("hook", [_async_hook, _generator_hook])
+def test_a_partial_of_an_async_or_generator_hook_is_refused_before_it_is_called(hook: Any) -> None:
+    # Before Python 3.14 a partial is not a routine; the check must still see what it wraps.
+    plugin = types.SimpleNamespace(register_providers=functools.partial(hook))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(PluginLoadError, match="plain function") as caught:
+            load_providers(builtins=[("partial", plugin)], on_event=Events())
+    assert caught.value.stage == "register"
+
+
+def test_two_none_placeholders_each_fail_as_pending_not_as_one_plugin() -> None:
+    with pytest.raises(PluginLoadError, match="implements no register_providers hook") as caught:
+        load_providers(builtins=[("a", None), ("b", None)], on_event=Events())
+    assert (caught.value.plugin, caught.value.stage) == ("a", "pending")

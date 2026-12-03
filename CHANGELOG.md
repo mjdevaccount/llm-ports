@@ -32,14 +32,16 @@ A major: the removals 1.63.0 and 1.64.0 announced. Every other public name is un
   re-exports `hookimpl`, `PluginLoadError` and `PluginStage`.
 - Plugins load in the order of `builtins` (no longer sorted). Two built-ins with one name, or one
   plugin object handed in under two names, raise `duplicate`, found before any plugin loads (a
-  strict load leaves the registry untouched). A hook is checked with `inspect`: no callable hook,
+  strict load leaves the registry untouched); so do two packs whose `market_actions()` return the
+  same `ActionRegistry`. A `None` placeholder is no repeated object: each fails as `pending`. A hook is checked with `inspect`: no callable hook,
   or a lookup that raises, is `pending`; a coroutine or generator function (an async `__call__`
-  included), or a signature whose parameters are not exactly the loader's arguments (no extra
+  or a `functools.partial` of one included, refused before it is called), or a signature whose parameters are not exactly the loader's arguments (no extra
   defaulted parameter, no `*args` or `**kwargs`, nothing positional-only), is `register`; a
   provider hook that returns anything but None is `register`. `hookimpl` is an identity marker,
   the loader finds the hook by its name: `@hookimpl` and `@hookimpl()` both work, `tryfirst`,
   `trylast` and `optionalhook` are accepted and ignored, and `specname`, `hookwrapper` and
-  `wrapper` raise `TypeError` when the plugin is imported. `PluginStage` is `register`, `hook`,
+  `wrapper` set to anything but pluggy's defaults (None, False) raise `TypeError` when the plugin
+  is imported. `PluginStage` is `register`, `hook`,
   `duplicate` or `pending`; `PackStage` is `validate`, `pack` or `join`; `PackLoad.origin` is
   always `builtin`.
 - `ENTRY_POINT_GROUP` is `GROUP` in `llm_ports.market` and `llm_ports.call.providers` (same values,

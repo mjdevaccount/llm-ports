@@ -104,10 +104,39 @@ def test_strict_refuses_a_repeated_pack_before_any_pack_joins(builtins: Any, why
     assert len(reg) == 0 and not reg.frozen, "the registry is untouched"
 
 
-def test_a_blocked_pack_frees_its_name_for_the_next() -> None:
+def test_a_blocked_pack_is_no_repeat_of_the_same_object_under_another_name() -> None:
     reg = ActionRegistry("main")
     loads = load_packs(reg, block=["reports"], builtins=[("reports", good), ("again", good)], on_event=Events())
     assert [load.outcome for load in loads] == ["blocked", "ok"]
+
+
+def test_two_packs_returning_one_registry_are_a_duplicate() -> None:
+    shared = good.market_actions()
+    alias = types.SimpleNamespace(market_actions=lambda: shared)  # a module re-exporting another's hook
+    reg = ActionRegistry("main")
+    loads = load_packs(reg, builtins=[("reports", good), ("alias", alias)], on_event=Events(), strict=False)
+    assert [(load.outcome, load.stage) for load in loads] == [("ok", None), ("failed", "join")]
+    assert loads[1].reason == "returns the registry pack 'reports' already joined"
+    assert packs_loaded(loads).plugins == ("reports",)
+    with pytest.raises(PackLoadError, match="already joined") as caught:
+        load_packs(ActionRegistry("main"), builtins=[("reports", good), ("alias", alias)], on_event=Events())
+    assert caught.value.stage == "duplicate"
+
+
+def test_packs_that_build_a_fresh_registry_each_are_not_mistaken_for_one() -> None:
+    def fresh(feature: str) -> object:
+        def market_actions() -> ActionRegistry:
+            pack = ActionRegistry(feature)
+
+            @pack.action(feature=feature, action="run", cadence="1d", lane=3)
+            async def run(session: Any, work_key: Any) -> None: ...
+
+            return pack  # nothing else holds it: its id could be reused by the next pack's
+
+        return types.SimpleNamespace(market_actions=market_actions)
+
+    loads = load_packs(ActionRegistry("main"), builtins=[(f"p{i}", fresh(f"f{i}")) for i in range(20)])
+    assert {load.outcome for load in loads} == {"ok"}
 
 
 def test_a_pack_refused_by_the_registry_is_stage_register() -> None:

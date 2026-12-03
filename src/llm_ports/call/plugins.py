@@ -84,13 +84,13 @@ def hookimpl(fn: Callable[..., Any] | None = None, /, **options: object) -> Any:
     are accepted and ignored (load order is the caller's).
 
     Raises:
-        TypeError: `specname`, `hookwrapper` or `wrapper` (the loaders have no such thing), or an
-            option the marker does not know.
+        TypeError: `specname`, `hookwrapper` or `wrapper` set (the loaders have no such thing;
+            pluggy's defaults, None and False, are accepted), or an option the marker does not know.
     """
-    for option in options:
-        if option in _REFUSED_OPTIONS:
+    for option, value in options.items():
+        if option in _REFUSED_OPTIONS and value not in (None, False):  # pluggy's defaults rely on nothing
             raise TypeError(f"hookimpl({option}=...) is not supported: {_REFUSED_OPTIONS[option]}")
-        if option not in _IGNORED_OPTIONS:
+        if option not in _IGNORED_OPTIONS and option not in _REFUSED_OPTIONS:
             raise TypeError(f"hookimpl() got an unexpected option {option!r}")
     if fn is None:
         return lambda marked: marked
@@ -132,9 +132,12 @@ def _hook_of(plugin: object, hook: str, *arguments: str) -> Callable[..., object
         raise _Refused("pending", f"implements no {hook} hook (looking it up raised {_reason(exc)})") from exc
     if not callable(fn):
         raise _Refused("pending", f"implements no {hook} hook")
-    target = fn if inspect.isroutine(fn) or inspect.isclass(fn) else type(fn).__call__
+    # The function itself (inspect sees through a `functools.partial`) and, for a callable object,
+    # its `__call__`: before 3.14 a partial is not a routine, so checking only one misses it.
+    targets = [fn] if inspect.isroutine(fn) or inspect.isclass(fn) else [fn, type(fn).__call__]
     if any(
         check(target)
+        for target in targets
         for check in (inspect.iscoroutinefunction, inspect.isgeneratorfunction, inspect.isasyncgenfunction)
     ):
         raise _Refused("register", f"{hook} must be a plain function")
@@ -158,6 +161,8 @@ def _duplicates(builtins: Sequence[tuple[str, object]]) -> dict[int, str]:
 
     Found before anything loads, so a strict load refuses with the registry untouched. The same
     object under two names would otherwise join twice (a pack's identical specs are no clash).
+    `None` (a host's placeholder for a plugin it could not import) is no object to repeat: it
+    fails on its own, as `pending`.
     """
     names: dict[str, int] = {}
     objects: dict[int, str] = {}
@@ -165,10 +170,11 @@ def _duplicates(builtins: Sequence[tuple[str, object]]) -> dict[int, str]:
     for index, (name, plugin) in enumerate(builtins):
         if name in names:
             found[index] = f"two built-ins share the name {name!r}"
-        elif id(plugin) in objects:
+        elif plugin is not None and id(plugin) in objects:
             found[index] = f"the same plugin is handed in as {objects[id(plugin)]!r} and {name!r}"
         names.setdefault(name, index)
-        objects.setdefault(id(plugin), name)
+        if plugin is not None:
+            objects.setdefault(id(plugin), name)
     return found
 
 

@@ -48,11 +48,12 @@ is a second set of rules for the same job.
    a subset is a hook that cannot do its job. A provider hook that returns anything but None registered nothing and is
    refused at `register`. `hookimpl` works as `@hookimpl` and `@hookimpl()`; it accepts and
    ignores pluggy's ordering options (`tryfirst`, `trylast`, `optionalhook`) and raises
-   `TypeError` at import for `specname`, `hookwrapper` and `wrapper`, whose meaning the loaders
-   do not have.
+   `TypeError` at import for `specname`, `hookwrapper` and `wrapper` when set (pluggy's defaults
+   pass), whose meaning the loaders do not have.
 3. Load order is the order of `builtins`. Two built-ins with one name, or one plugin object under
    two names, are a `duplicate`, found before any plugin loads, so a strict load that refuses one
-   leaves the registry untouched.
+   leaves the registry untouched. Two packs that return the same `ActionRegistry` are a
+   `duplicate` too: the second would re-add identical specs, which `include` takes as no clash.
 4. The pin (`pin=`, `LLM_PORTS_PLUGINS`, `LLM_PORTS_PROVIDERS`) and the `import` stage go: the
    caller's list is the selection, and the caller imported each plugin before handing it in.
    `block` stays on `load_packs`.

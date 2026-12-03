@@ -20,9 +20,11 @@ plugin engine. The rules are `call.plugins`'.
 
 Invariants:
     - Load order is the order of `builtins`.
-    - Strict loading (the default) raises `PackLoadError` on the first failure, naming the group,
-      the pack and the stage (`PluginStage`); `strict=False` records each failure as a `PackLoad`
-      (stage in `PackStage`) and loads the rest, for a diagnostic.
+    - Strict loading (the default) raises `PackLoadError` naming the group, the pack and the stage
+      (`PluginStage`): first a pack handed in twice (found before any pack joins), else the first
+      failure in load order. `strict=False` records each failure as a `PackLoad` (stage in
+      `PackStage`) and loads the rest, for a diagnostic.
+    - Two packs that return the same `ActionRegistry` are a `duplicate`: the second added nothing.
     - A pack joins all or nothing (`ActionRegistry.include`).
     - A strict load that finishes freezes the registry it loaded into.
     - Every load emits `plugins_loaded` (group, names, origins) once it finishes.
@@ -95,8 +97,16 @@ class _Fail(Exception):
         self.pack_stage: PackStage = pack_stage
 
 
-def _join(name: str, pack: object, registry: ActionRegistry) -> tuple[str, ...]:
-    """Check `pack`'s hook, build it and add it to `registry`, all or nothing."""
+def _join(
+    name: str, pack: object, registry: ActionRegistry, joined: dict[int, tuple[str, ActionRegistry]]
+) -> tuple[str, ...]:
+    """Check `pack`'s hook, build it and add it to `registry`, all or nothing.
+
+    `joined` maps each pack registry already joined (by identity; the object is held so its id is
+    not reused) to the pack that joined it. A second pack returning one (an alias module
+    re-exporting another's hook) re-adds identical specs, which `include` takes as no clash, so it
+    is refused here instead of recorded `ok`.
+    """
     try:
         build = _hook_of(pack, "market_actions")
     except _Refused as refused:
@@ -107,12 +117,15 @@ def _join(name: str, pack: object, registry: ActionRegistry) -> tuple[str, ...]:
         raise _Fail("hook", "pack", _reason(exc)) from exc
     if not isinstance(held, ActionRegistry):
         raise _Fail("register", "pack", f"market_actions returned {type(held).__name__}, not an ActionRegistry")
+    if id(held) in joined:
+        raise _Fail("duplicate", "join", f"returns the registry pack {joined[id(held)][0]!r} already joined")
     try:
         added = registry.include(held, origin=name)
     except DuplicateAction as exc:
         raise _Fail("duplicate", "join", str(exc)) from exc
     except ValueError as exc:  # a spec this registry refuses (a clock or a source it does not accept)
         raise _Fail("register", "join", str(exc)) from exc
+    joined[id(held)] = (name, held)
     return tuple(spec.name for spec in added)
 
 
@@ -167,6 +180,7 @@ def load_packs(
         first = min(repeated)
         refuse(builtins[first][0], _Fail("duplicate", "join", repeated[first]))
     loads: list[PackLoad] = []
+    joined: dict[int, tuple[str, ActionRegistry]] = {}
     for index, (name, pack) in enumerate(builtins):
         if name in blocked:
             loads.append(PackLoad(name, "blocked"))
@@ -175,7 +189,7 @@ def load_packs(
         try:
             if index in repeated:
                 raise _Fail("duplicate", "join", repeated[index])
-            actions = _join(name, pack, registry)
+            actions = _join(name, pack, registry, joined)
         except _Fail as fail:
             loads.append(refuse(name, fail))
             continue
