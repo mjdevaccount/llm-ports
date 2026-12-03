@@ -4,10 +4,22 @@ The same `Tool` the `Chat` port runs is projected onto the SDK's tool type, so o
 serves a model through `Chat`, an MCP client (stdio or streamable HTTP) and the Claude Agent SDK
 (`adapters.claude_agent_sdk`). Every call dispatches through `call.tools.run_tool`.
 
+A surface that is a set of typed Python functions, not `Tool`s, is collected by `FunctionTools`:
+each function declares its hints (`READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE` or its own), one `wrap`
+guard is applied to every function, and the SDK's own `Tool.from_function` builds each tool, so its
+schema, its output schema and its structured result are exactly those `MCPServer.tool()` gives.
+
 Example:
     ```{.python test="skip"}
     server = mcp_server("tools", TOOLS, tool_output_chars=4000, on_call=ledger)
     server.run()  # stdio; or mount server.streamable_http_app()
+
+    surface = FunctionTools(wrap=guarded)
+
+    @surface.tool(READ_ONLY)
+    def balance(year: int) -> dict[str, str]: ...
+
+    mcp_server("tools", functions=surface).run()
     ```
 
 Invariants:
@@ -27,9 +39,12 @@ Invariants:
       the text would read the marker as content. `mark=True` adds it for untrusted tools.
     - `on_request` sees the SDK `Context` of each validated call before dispatch (the transport's
       request, its principal); a hook that raises is logged and the call proceeds.
-    - Two tools with one name are refused at projection.
+    - Two tools with one name are refused at projection, across `tools` and `functions` too.
+    - A function tool declares its hints: registering one without a `ToolAnnotations` is refused,
+      and `wrap` is applied to every function the set holds, so a new tool inherits the guard by
+      being registered.
 
-Rationale: ADR-0033.
+Rationale: ADR-0033, ADR-0051.
 """
 
 from __future__ import annotations
@@ -38,7 +53,7 @@ import inspect
 import keyword
 import logging
 from collections.abc import Callable, Iterable, Mapping
-from typing import Annotated, Any
+from typing import Annotated, Any, TypeVar, cast
 
 from pydantic import Field
 
@@ -49,12 +64,25 @@ from llm_ports.ports import Tool
 with extra("mcp"):
     from mcp.server.mcpserver import Context, MCPServer
     from mcp.server.mcpserver.tools import Tool as MCPTool
-    from mcp_types import CallToolResult, TextContent
+    from mcp_types import CallToolResult, TextContent, ToolAnnotations
 
 _log = logging.getLogger("llm_ports.adapters.mcp")
 
 #: Per call, before dispatch: the tool's name and the SDK `Context` of the request that carried it.
 RequestHook = Callable[[str, "Context[Any, Any]"], None]
+
+_F = TypeVar("_F", bound=Callable[..., Any])
+
+#: A function decorator applied to every function a `FunctionTools` holds; it must keep the
+#: signature visible to `inspect.signature` (`functools.wraps` does).
+Wrap = Callable[[Callable[..., Any]], Callable[..., Any]]
+
+#: Only reads: a client may call it without asking.
+READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
+#: Adds a record, or fills a field that was empty; never alters one that exists.
+ADDITIVE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False)
+#: Changes, replaces, retires or removes something that exists, or acts on the host.
+DESTRUCTIVE = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False)
 
 #: The Python type a declared property is coerced to, by its JSON Schema `type`.
 _JSON_TYPES: Mapping[str, Any] = {
@@ -164,24 +192,104 @@ def mcp_tools(
     ]
 
 
+class FunctionTools:
+    """Typed functions served as MCP tools, each with its declared hints, all behind one guard.
+
+    Each registration builds its tool with the SDK's `Tool.from_function`, the call
+    `MCPServer.tool()` makes, so a function's input schema, output schema and structured result
+    are the ones the SDK's own decorator gives it. A function may take the SDK `Context`.
+
+    Args:
+        wrap: Applied to every function at registration, before the tool is built; None for none.
+
+    Invariants:
+        - Order is registration order.
+        - Every tool carries a `ToolAnnotations`; there is no default.
+    """
+
+    def __init__(self, *, wrap: Wrap | None = None) -> None:
+        self._wrap = wrap
+        self._tools: dict[str, MCPTool] = {}
+
+    def tool(self, hints: ToolAnnotations, *, name: str | None = None) -> Callable[[_F], _F]:
+        """Register the decorated function as a tool; the decorator returns it wrapped.
+
+        Args:
+            hints: The tool's annotations (`READ_ONLY`, `ADDITIVE`, `DESTRUCTIVE` or its own).
+            name: The tool's name; the function's own name when None.
+
+        Returns:
+            A decorator that registers the function and returns it with `wrap` applied.
+
+        Raises:
+            TypeError: `hints` is not a `ToolAnnotations`.
+            ValueError: A tool with that name is already registered.
+        """
+        if not isinstance(hints, ToolAnnotations):
+            raise TypeError(f"tool hints must be a ToolAnnotations, not {type(hints).__name__}")
+
+        def register(fn: _F) -> _F:
+            tool_name = name or fn.__name__
+            if tool_name in self._tools:
+                raise ValueError(f"two tools are named {tool_name!r}")
+            served = self._wrap(fn) if self._wrap is not None else fn
+            self._tools[tool_name] = MCPTool.from_function(served, name=tool_name, annotations=hints)
+            return cast("_F", served)
+
+        return register
+
+    def mcp_tools(self) -> list[MCPTool]:
+        """The registered tools, as the SDK's tool type, in registration order."""
+        return list(self._tools.values())
+
+
 def mcp_server(
     name: str,
-    tools: Iterable[Tool],
+    tools: Iterable[Tool] = (),
     *,
+    functions: FunctionTools | None = None,
+    instructions: str | None = None,
     tool_output_chars: int | None = None,
     on_call: ToolHook | None = None,
     on_request: RequestHook | None = None,
     mark: bool = False,
+    **options: Any,
 ) -> MCPServer[Any]:
-    """An `MCPServer` serving `tools`; the arguments are `mcp_tools`'.
+    """An `MCPServer` serving `tools`, then `functions`; the `Tool` arguments are `mcp_tools`'.
 
     More tools, resources or prompts may be added to it with the SDK's own decorators.
+
+    Args:
+        name: The server's name.
+        tools: `Tool`s to project.
+        functions: Typed function tools, served after `tools`.
+        instructions: The server's instructions to a client.
+        tool_output_chars: As `mcp_tools`.
+        on_call: As `mcp_tools`.
+        on_request: As `mcp_tools`.
+        mark: As `mcp_tools`.
+        **options: Passed to `MCPServer` as given (`auth`, `token_verifier`, ...).
 
     Raises:
         ValueError: Two tools share a name.
     """
     projected = mcp_tools(tools, tool_output_chars=tool_output_chars, on_call=on_call, on_request=on_request, mark=mark)
-    return MCPServer(name, tools=projected)
+    projected += functions.mcp_tools() if functions is not None else []
+    seen: set[str] = set()
+    for tool in projected:
+        if tool.name in seen:
+            raise ValueError(f"two tools are named {tool.name!r}")
+        seen.add(tool.name)
+    return MCPServer(name, instructions=instructions, tools=projected, **options)
 
 
-__all__ = ["RequestHook", "mcp_server", "mcp_tools"]
+__all__ = [
+    "ADDITIVE",
+    "DESTRUCTIVE",
+    "READ_ONLY",
+    "FunctionTools",
+    "RequestHook",
+    "Wrap",
+    "mcp_server",
+    "mcp_tools",
+]
