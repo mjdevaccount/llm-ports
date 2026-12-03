@@ -6,13 +6,13 @@ registered KIND (`openai_compatible`) and, by name only, the URL key and the sec
 kind's `ProviderFactory`, and returns `Backends`, which a consumer's facade asks for the
 `Generator` of a tier:
 
-    providers = adapters.pluggy.load_providers(builtins=[builtin("openai_compatible", factory)], pin=pin)
+    providers = plugins.load_providers(builtins=[plugins.builtin("openai_compatible", factory)])
     backends = build(TABLE, urls=topology, secrets=vault.get, deps=BuildDeps(), factories=providers)
     res = await call.generate(ROLE, prompt=text, generator=backends.generator_for(ROLE.tier))
 
-Kinds arrive through the provider registry (`adapters.pluggy.load_providers`, as built-ins; its
-entry-point group `ENTRY_POINT_GROUP` is deprecated, ADR-0056), or as a plain mapping in a test.
-Only the core types live here: no vendor library and no entry-point reading.
+Kinds arrive through the provider registry (`call.plugins.load_providers`, from the caller's
+built-ins), or as a plain mapping in a test. Only the core types live here: no vendor library and
+nothing is discovered.
 
 Invariants:
     - Everything that can be wrong with a table and its environment is raised at `build`, at boot:
@@ -40,8 +40,8 @@ from llm_ports.call.roles import TierTable
 from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import Chat, Embedder, Generator, Limiter, Pricer, Probe, Reranker, TokenCounter, WirePolicy
 
-#: The entry-point group a distribution lists its provider kinds under.
-ENTRY_POINT_GROUP = "llm_ports.providers"
+#: The provider registry's group: named by `Loaded`, `PluginLoadError` and `plugins_loaded`.
+GROUP = "llm_ports.providers"
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,9 +49,9 @@ class Loaded:
     """Which plugins a process loaded into one registry, and from where.
 
     Attributes:
-        group: The entry-point group.
-        plugins: Plugin names in load order: built-ins as given, then entry points sorted by name.
-        origin: Plugin name to `builtin`, `caller`, or `<distribution>==<version>`.
+        group: The loader's group (`llm_ports.market`, `llm_ports.providers`).
+        plugins: Plugin names in load order.
+        origin: Plugin name to `builtin` (handed to a loader) or `caller` (added directly).
     """
 
     group: str
@@ -170,7 +170,7 @@ class ProviderRegistry(Mapping[str, ProviderFactory]):
     def freeze(self, loaded: Loaded | None = None) -> None:
         """Close the registry, recording what loaded it; a later `add` raises."""
         self._loaded = loaded or Loaded(
-            ENTRY_POINT_GROUP, tuple(dict.fromkeys(self._owner.values())), {p: "caller" for p in self._owner.values()}
+            GROUP, tuple(dict.fromkeys(self._owner.values())), {p: "caller" for p in self._owner.values()}
         )
 
     @property
@@ -184,7 +184,7 @@ class ProviderRegistry(Mapping[str, ProviderFactory]):
         if self._loaded is not None:
             return self._loaded
         plugins = tuple(dict.fromkeys(self._owner.values()))
-        return Loaded(ENTRY_POINT_GROUP, plugins, {p: "caller" for p in plugins})
+        return Loaded(GROUP, plugins, {p: "caller" for p in plugins})
 
     def plugin_of(self, kind: str) -> str:
         """The plugin that registered `kind`."""
@@ -348,7 +348,7 @@ def build(
         secrets: Secret name to its value, or None when the caller has none by that name. Called
             once per provider that names a secret; the value goes to the factory and nowhere else.
         deps: The shared planes every factory gets.
-        factories: Kind to factory: a `ProviderRegistry` from `adapters.pluggy.load_providers`, or
+        factories: Kind to factory: a `ProviderRegistry` from `call.plugins.load_providers`, or
             a plain mapping. None registers no kind, so any provider is refused.
 
     Returns:
@@ -406,11 +406,11 @@ def build(
 
 def _caller_loaded(registry: Mapping[str, ProviderFactory]) -> Loaded:
     kinds = tuple(sorted(registry))
-    return Loaded(ENTRY_POINT_GROUP, kinds, dict.fromkeys(kinds, "caller"))
+    return Loaded(GROUP, kinds, dict.fromkeys(kinds, "caller"))
 
 
 __all__ = [
-    "ENTRY_POINT_GROUP",
+    "GROUP",
     "Backends",
     "BuildDeps",
     "Built",

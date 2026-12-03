@@ -112,7 +112,7 @@ async def prune_mirror(
         registry: The actions this process declares (after every pack loaded).
         mirror: The consumer's store copy.
         unloaded: The packs that did NOT load in this process (failed or blocked: with
-            `adapters.pluggy.load_packs`, the `name` of each `PackLoad` whose `outcome` is not
+            `load_packs`, the `name` of each `PackLoad` whose `outcome` is not
             `ok`). Their rows are held; see the module docstring.
         on_event: Receives `market_action_pruned`, `market_prune_held` and
             `market_prune_failed`; without one, the stdlib logger `llm_ports.market`.

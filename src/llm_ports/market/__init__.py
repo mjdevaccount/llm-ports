@@ -15,9 +15,9 @@ that scheduler share; the scheduler, its backlog and its store are the consumer'
   ladder to a per-role `Admission`, and the `CapacityOracle` Protocol a consumer implements.
 - `ActionMirror`, `sync_all`: the consumer's store copy of the registry, which an operator tunes.
 - `PrunableMirror`, `prune_mirror`: retire the mirror rows of actions the code no longer declares.
-- Packs: the host hands each pack module to `adapters.pluggy.load_packs` as a built-in, and the
-  load adds them to the scheduler's registry (extra `[market]`). Finding packs under the
-  `ENTRY_POINT_GROUP` entry-point group is deprecated (ADR-0056).
+- `load_packs`, `PackLoad`, `hookimpl`: the host hands each pack (a module with a
+  `market_actions()` hook) to `load_packs` as a built-in, and the load adds it to the scheduler's
+  registry. Nothing is discovered (ADR-0057).
 
 Events (through each component's `on_event` hook, else the stdlib logger `llm_ports.market`):
 `market_action_refused`, `market_actions_disabled`, `market_kill_unknown`, `market_read_failed`,
@@ -33,7 +33,18 @@ Rationale: ADR-0018.
 """
 
 from llm_ports.market._gate import CATEGORY_CAPPED, CATEGORY_DISABLED, GATE_UNREAD, Gate, GateCache, LastKnown
+from llm_ports.call.plugins import PluginLoadError, PluginStage, hookimpl
 from llm_ports.market._mirror import CODE_OWNED, OPERATOR_TUNED, ActionMirror, SyncReport, sync_all
+from llm_ports.market._packs import (
+    GROUP,
+    PackLoad,
+    PackLoadError,
+    PackOutcome,
+    PackStage,
+    failed,
+    load_packs,
+    packs_loaded,
+)
 from llm_ports.market._prune import MirrorRow, PrunableMirror, PruneReport, prune_mirror
 from llm_ports.market._registry import ActionRegistry, DuplicateAction, Key
 from llm_ports.market._spec import SILENCE_CLOCKS, ActionSpec, Handler, StaleFn, parse_interval, refusal
@@ -49,15 +60,12 @@ from llm_ports.market._spend import (
 )
 from llm_ports.market._switch import KillSwitch, parse_names
 
-#: The entry-point group a distribution lists its action packs under.
-ENTRY_POINT_GROUP = "llm_ports.market"
-
 __all__ = [
     "CATEGORY_CAPPED",
     "CATEGORY_DISABLED",
     "CODE_OWNED",
-    "ENTRY_POINT_GROUP",
     "GATE_UNREAD",
+    "GROUP",
     "NO_CALLS",
     "OPERATOR_TUNED",
     "SILENCE_CLOCKS",
@@ -74,6 +82,12 @@ __all__ = [
     "KillSwitch",
     "LastKnown",
     "MirrorRow",
+    "PackLoad",
+    "PackLoadError",
+    "PackOutcome",
+    "PackStage",
+    "PluginLoadError",
+    "PluginStage",
     "PrunableMirror",
     "PruneReport",
     "Spend",
@@ -82,7 +96,11 @@ __all__ = [
     "SpendVerdict",
     "StaleFn",
     "SyncReport",
+    "failed",
+    "hookimpl",
     "judge_spend",
+    "load_packs",
+    "packs_loaded",
     "parse_interval",
     "parse_names",
     "prune_mirror",
