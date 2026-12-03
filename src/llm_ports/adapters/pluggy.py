@@ -40,11 +40,11 @@ Invariants:
       `ActionRegistry` it loaded into, and `load_providers` returns its `ProviderRegistry` frozen,
       so a registration after the composition root raises.
     - Every load emits `plugins_loaded` (group, names, origins) once it finishes.
-    - DEPRECATED: reading the installed group. When `entry_points` is None and the group holds an
-      entry point, the loader warns `DeprecationWarning` (attributed to its caller) and still loads
-      it; the next major reads no group. Code from another distribution reaches the process as a
-      pack through the host's own pack loader, which hands it in as `builtins`. `entry_points=()`
-      reads nothing and never warns.
+    - Reading the installed group is deprecated: when `entry_points` is None and the group holds
+      an entry point, the loader warns `DeprecationWarning` (attributed to its caller) and still
+      loads it. Code from another distribution reaches the process as a pack through the host's
+      own pack loader, which hands it in as `builtins`. `entry_points=()` reads nothing and never
+      warns.
     - `market_pack_failed` carries `stage` in the `PackLoad.stage` vocabulary (`PackStage`) and
       `plugin_stage` in the `PluginLoadError.stage` vocabulary (`PluginStage`).
 

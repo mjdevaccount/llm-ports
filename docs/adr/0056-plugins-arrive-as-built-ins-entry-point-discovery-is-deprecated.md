@@ -26,7 +26,9 @@ The discovery code has never found anything to load.
 - One door per process: code from another distribution enters through the host's pack loader,
   which can refuse it before import and report it, not through a group this library reads.
 - A consumer that relies on the group today must hear about the change before it happens, from
-  the call that reads it, not from a silent empty load after a major.
+  the call that reads it, not from a silent empty load after a major. Python shows a
+  `DeprecationWarning` from library code only where warnings are enabled (a test run, `-W`,
+  `PYTHONWARNINGS`), so the notice lands in the consumer's test suite, not in production logs.
 - A consumer that already reads no group must see no warning.
 
 ## Considered options
@@ -51,5 +53,10 @@ The discovery code has never found anything to load.
 - A pack from another distribution is handed in as `builtins` by the host's own loader. The
   library's contract for a pack (an `ActionRegistry` returned from `market_actions`, joined all or
   nothing) is unchanged.
+- A pack handed in as a built-in is recorded with the origin `builtin` in `plugins_loaded` and
+  `Loaded.origin`, not as `<distribution>==<version>`: which distribution and version it came from
+  is the host pack loader's report to make.
+- The warning is raised before `pin` and `block` apply: a caller that pins built-ins only (`""`)
+  while an entry point is installed is still warned, and `entry_points=()` is its fix.
 - A consumer whose test suite turns deprecations into errors fails at its own loader call until
   it passes `entry_points=()` or stops declaring the group, which is the intended notice.

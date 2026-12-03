@@ -123,11 +123,12 @@ def market_actions() -> ActionRegistry:
 reports = "reports_pkg.market"
 ```
 
-The scheduler's process calls `adapters.pluggy.load_packs(registry, builtins=..., pin=...)` once
-at boot, and the load freezes `registry` when it finishes, so declare the process's own actions
-before it (or pass them as `builtins`). Built-ins register first by name; entry points follow,
-sorted by name (deprecated, above). `pin` is the value of your pin setting (`PACKS_PIN_ENV`, `LLM_PORTS_PLUGINS`, by
-convention; the library reads no environment): None loads everything installed, `""` the
+The scheduler's process calls `adapters.pluggy.load_packs(registry, builtins=..., entry_points=())`
+once at boot, and the load freezes `registry` when it finishes, so declare the process's own
+actions before it (or pass them as `builtins`). Built-ins register first, in the order given.
+On the deprecated path (`entry_points` left as None), entry points follow, sorted by name, and
+`pin` selects among them: the value of your pin setting (`PACKS_PIN_ENV`, `LLM_PORTS_PLUGINS`, by
+convention; the library reads no environment), where None loads everything installed, `""` the
 built-ins only, `"a,b"` exactly those, and a pinned name that is not installed raises.
 
 `load_packs` raises `PackLoadError` on the first pack that fails, naming the group, the pack and
