@@ -86,6 +86,18 @@
     options:
       show_root_heading: false
 
+## `llm_ports.adapters.langfuse.client`
+
+::: llm_ports.adapters.langfuse.client
+    options:
+      show_root_heading: false
+
+## `llm_ports.adapters.langfuse.observations`
+
+::: llm_ports.adapters.langfuse.observations
+    options:
+      show_root_heading: false
+
 ## `llm_ports.adapters.optuna`
 
 ::: llm_ports.adapters.optuna

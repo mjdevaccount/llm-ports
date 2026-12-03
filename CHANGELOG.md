@@ -7,6 +7,22 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.61.0] - 2026-12-03
+
+### Added
+
+- `adapters.langfuse.client.client()` (extra `[langfuse]`): builds the SDK 5 client. Probes the
+  server version first (an SDK 5 client against a server older than 4.59 drops every span, so a
+  server that reports an older version is refused with `None` and an event; an unreadable version
+  builds anyway and says so), gives the SDK a private `TracerProvider` exporting only Langfuse's
+  own spans (`is_langfuse_span`), so a GenAI span the consumer's tracing emits is never priced
+  twice, and wraps the mask so it never raises (`guarded_mask`, `MASK_FAILED`). `ServerVersion` is
+  the async, cached version read for routing by server major (ADR-0054).
+- `adapters.langfuse.observations.LangfuseObservationFeed`: the per-call feed on Observations API
+  v2, one `Observation` row per generation. A read that fails, or a server without Observations v2,
+  is `None` (unknown), never `[]`; an unpriced row is `cost=None`, never `0`. No SDK retries
+  (`max_retries=0`): the caller's cadence is the retry.
+
 ## [1.60.0] - 2026-12-03
 
 ### Added

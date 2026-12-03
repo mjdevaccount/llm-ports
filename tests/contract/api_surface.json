@@ -122,14 +122,33 @@
   "ExperimentRun",
   "LangfuseExampleStore",
   "LangfuseGeneration",
+  "LangfuseObservationFeed",
   "LangfusePromptSource",
   "LangfuseTracer",
   "LangfuseUsageLedger",
+  "Observation",
+  "ServerVersion",
+  "client",
   "experiments",
   "labels",
   "ledger",
+  "observations",
   "prompt_source",
   "tracer"
+ ],
+ "llm_ports.adapters.langfuse.client": [
+  "HEALTH_PATH",
+  "MASK_FAILED",
+  "MIN_SERVER",
+  "Mask",
+  "SERVER_TOO_OLD",
+  "ServerVersion",
+  "VERSION_PROBE_FAILED",
+  "VERSION_UNREAD",
+  "client",
+  "guarded_mask",
+  "parse_version",
+  "server_version"
  ],
  "llm_ports.adapters.langfuse.experiments": [
   "ExperimentRun",
@@ -161,6 +180,17 @@
   "USAGE_READ_FAILED",
   "USAGE_TRUNCATED",
   "query"
+ ],
+ "llm_ports.adapters.langfuse.observations": [
+  "ENDPOINT",
+  "FEED_READ_FAILED",
+  "FIELDS",
+  "IDS_PER_READ",
+  "LangfuseObservationFeed",
+  "MAX_LIMIT",
+  "Observation",
+  "PREVIEW",
+  "observation"
  ],
  "llm_ports.adapters.langfuse.prompt_source": [
   "DEFAULT_CACHE_TTL_S",
