@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import warnings
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -22,20 +23,23 @@ from typing import Any
 import pytest
 
 pytest.importorskip("mlflow")
+pytest.importorskip("learn_kit")
 
 from mlflow import MlflowClient
 from mlflow.entities import RunTag
 from mlflow.exceptions import MlflowException
 from mlflow.protos.databricks_pb2 import INVALID_PARAMETER_VALUE, RESOURCE_ALREADY_EXISTS, RESOURCE_DOES_NOT_EXIST
 
-from llm_ports.adapters.mlflow import (
-    MAX_MODEL_JSON,
-    MAX_ROW_JSON,
-    ROW_PARTS_TAG,
-    ROW_TAG,
-    MlflowModelRegistry,
-    MlflowRunLedger,
-)
+with warnings.catch_warnings():  # the re-export's DeprecationWarning; test_moved_ml.py asserts it
+    warnings.simplefilter("ignore", DeprecationWarning)
+    from llm_ports.adapters.mlflow import (
+        MAX_MODEL_JSON,
+        MAX_ROW_JSON,
+        ROW_PARTS_TAG,
+        ROW_TAG,
+        MlflowModelRegistry,
+        MlflowRunLedger,
+    )
 from llm_ports.learn import VERDICT_KEY, Clause, Fit, Verdict, gate, run
 from llm_ports.testing.conformance import (
     check_model_registry,
@@ -317,13 +321,15 @@ def _raise(code: int, *, then: Any = None) -> Any:
 
 async def test_another_writer_creating_the_experiment_first_is_not_a_failure(client: MlflowClient) -> None:
     assert (await MlflowRunLedger(client, prefix="t/").append("race", subject="", params={}, metrics={})).ok
-    looks = iter([None])
-    racy = _Over(
-        client,
-        get_experiment_by_name=lambda name: next(looks, None) or client.get_experiment_by_name(name),
-        create_experiment=_raise(RESOURCE_ALREADY_EXISTS),
-    )
+    looks: list[str] = []
+
+    def first_look_misses(name: str) -> Any:  # the other writer creates it between our look and our create
+        looks.append(name)
+        return None if len(looks) == 1 else client.get_experiment_by_name(name)
+
+    racy = _Over(client, get_experiment_by_name=first_look_misses, create_experiment=_raise(RESOURCE_ALREADY_EXISTS))
     assert (await MlflowRunLedger(racy, prefix="t/").append("race", subject="", params={}, metrics={})).ok  # type: ignore[arg-type]  # a stand-in client
+    assert looks == ["t/race", "t/race"]  # missed, lost the create race, read the other writer's experiment
     vanished = _Over(
         client, get_experiment_by_name=lambda name: None, create_experiment=_raise(RESOURCE_ALREADY_EXISTS)
     )

@@ -253,6 +253,8 @@ async def check_model_registry(registry: ModelRegistry) -> tuple[str, ...]:
     _expect("names_isolated", fresh.ok and fresh.ref == "1", f"a new name's first version is {fresh}")
     odd = await _call("non_json_never_raises", "register", registry.register(other, model={"x": {1, 2}}))
     _expect("non_json_never_raises", odd.outcome == "request_fault", f"a set value answered {odd}")
+    mixed = await _call("non_json_never_raises", "register", registry.register(other, model={1: "a", "b": 2}))  # type: ignore[dict-item]  # a mixed-key model is the input under test
+    _expect("non_json_never_raises", mixed.outcome == "request_fault", f"mixed key types answered {mixed}")
     return (
         "missing_reads_ok_none",
         "versions_number_from_1",

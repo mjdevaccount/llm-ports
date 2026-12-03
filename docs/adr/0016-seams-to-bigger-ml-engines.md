@@ -7,6 +7,12 @@ date: 2026-11-08
 
 Decided in 1.15.0.
 
+Amended in 1.64.0: the MLflow adapter's code lives in groundwork's learn-kit
+(`learn_kit.adapters.mlflow`, extra `[mlflow]`); `llm_ports.adapters.mlflow` is a deprecated
+re-export of it with the default `namespace="llm_ports"`, so its tag names below are unchanged.
+llm-ports 2.0 removes the re-export. The seams decided here (run ids, artifact URIs, the registry
+port, the conformance suites) stay in this package.
+
 ## Context and problem statement
 
 `learn` and `forecast` run on the standard library (ADR-0010, ADR-0013), and their vendor

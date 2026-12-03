@@ -1,14 +1,16 @@
 """The frozen copies still match their new homes in groundwork.
 
-`llm_ports.learn`, `llm_ports.forecast` and the fitting adapters moved to groundwork: the fit side
-to `learn-kit` (`learn_kit`), the scoring side to `honesty-stats` (`honesty_stats`). llm-ports keeps
-its copies until its fold, because its core (`evals`, `adapters.langfuse.labels`) speaks their
+`llm_ports.learn` and `llm_ports.forecast` moved to groundwork: the fit side to `learn-kit`
+(`learn_kit`), the scoring side to `honesty-stats` (`honesty_stats`). llm-ports keeps its copies
+until 2.0, because its core (`evals`, `adapters.langfuse.labels`) speaks their
 types, and neither package can be a requirement here: both load numpy (the `core-only` job forbids
 it) and neither is on PyPI (which refuses a direct-reference requirement).
 
 Two copies of one thing drift. This module is the witness: every public name of a frozen module
 exists at its new home, and the same inputs give the same outputs on both sides. A red here means
-one side changed: port the fix, or record the divergence in the CHANGELOG on purpose.
+one side changed: port the fix, or record the divergence in the CHANGELOG on purpose. The fitting
+adapters and the MLflow adapter are no copies since 1.64.0 but re-exports (`tests/adapters/test_moved_ml.py`,
+`tests/adapters/test_mlflow.py`).
 """
 
 from __future__ import annotations
@@ -41,10 +43,6 @@ HOMES: dict[str, tuple[str, ...]] = {
     "llm_ports.forecast.score": ("honesty_stats.forecast.score",),
     "llm_ports.forecast.skill": ("honesty_stats.forecast.skill",),
     "llm_ports.forecast.walk": ("honesty_stats.forecast.walk",),
-    "llm_ports.adapters.sklearn": ("learn_kit.adapters.sklearn",),
-    "llm_ports.adapters.venn_abers": ("learn_kit.adapters.venn_abers",),
-    "llm_ports.adapters.river": ("learn_kit.adapters.river",),
-    "llm_ports.adapters.optuna": ("learn_kit.adapters.optuna",),
 }
 
 

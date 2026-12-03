@@ -4,7 +4,7 @@ The run ledger ids the row it writes (`Written.ref`); the fit is registered as a
 version that points back at that row (`run_ref`); promotion is moving the `champion` alias. Every
 piece here is a port with a standard-library backend, and each backend passes the conformance
 suite (`llm_ports.testing.conformance`), the check a bigger engine's adapter (MLflow:
-`llm_ports.adapters.mlflow`) passes too. Swapping engines is changing the two constructors.
+groundwork's `learn_kit.adapters.mlflow`) passes too. Swapping engines is changing the two constructors.
 """
 
 import asyncio
