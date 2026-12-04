@@ -25,10 +25,15 @@ on:
     workflows: [ci]
     types: [completed]
   # ARMING STARTS A PASS (ci-kit v1.32.0): enabling auto-merge is neither a push nor a CI run, so a
-  # newly armed PR waited for the next one (three PRs in sibling repos sat until a hand
-  # dispatch, 2026-11-14). pull_request_target runs THIS file from the base branch with its
-  # secrets, and the reusable checks out no PR code; the job guard below refuses a fork's PR.
-  pull_request_target: # zizmor: ignore[dangerous-triggers] -- base-branch file, no PR checkout, forks refused
+  # newly armed PR waited for the next one.
+  # THE ARM IS A KICK, NOT A PASS (ci-kit v1.92.1, here 2026-12-04). It was `pull_request_target`,
+  # which GitHub's default Actions policy BLOCKS on a public repository since 2026-12-02: every arm
+  # here ended `startup_failure` with no job, no pass and no pr-token record. `pull_request` is
+  # allowed, but it runs the PR's OWN copy of this file, so it never gets the pass or a secret: the
+  # `kick` job below holds only GITHUB_TOKEN (actions: write) and dispatches this workflow on the
+  # default branch, whose copy runs the pass with the secrets. ci-kit's ci-gate-lint `caller-event`
+  # refuses the old trigger.
+  pull_request:
     types: [auto_merge_enabled]
   workflow_dispatch:
 
@@ -43,21 +48,41 @@ permissions:
   actions: read
 
 concurrency:
-  # one updater at a time, queued, never cancelled
-  group: pr-autoupdate
+  # one updater at a time, queued, never cancelled. An arm's kick has its own group: it runs no
+  # pass, so it never waits behind one (or is replaced as the group's one pending run).
+  group: ${{ github.event_name == 'pull_request' && format('pr-autoupdate-kick-{0}', github.event.pull_request.number) || 'pr-autoupdate' }}
   cancel-in-progress: false
 
 jobs:
+  # THE ARM'S KICK: dispatch a queue pass on the default branch and nothing else. GITHUB_TOKEN only,
+  # scoped to `actions: write`; no secret is named here (a fork's PR cannot arm, and is skipped anyway).
+  kick:
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: dispatch a queue pass on the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.repository.default_branch }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh workflow run pr-autoupdate.yml -R "$REPO" --ref "$BASE"
+          echo "armed #$PR: dispatched pr-autoupdate on $BASE" >> "$GITHUB_STEP_SUMMARY"
   update:
     # A skipped job takes no runner: main's own CI finishing (the push trigger already ran for that
-    # sha) and a cancelled (superseded) PR run can change nothing in the queue.
+    # sha) and a cancelled (superseded) PR run can change nothing in the queue. An arm
+    # (`pull_request`) never runs the pass: that copy of this file is the PR's (`kick` hands it on).
     if: >-
-      (github.event_name != 'workflow_run' && github.event_name != 'pull_request_target')
+      (github.event_name != 'workflow_run' && github.event_name != 'pull_request')
       || (github.event_name == 'workflow_run'
           && github.event.workflow_run.event == 'pull_request'
           && github.event.workflow_run.conclusion != 'cancelled')
-      || (github.event_name == 'pull_request_target'
-          && github.event.pull_request.head.repo.full_name == github.repository)
     uses: mjdevaccount/ci-kit/.github/workflows/pr-autoupdate.yml@v1
     with:
       # SERIAL QUEUE (owner, 2026-11-14: one PR at a time per repo; a sibling repo's shape since
