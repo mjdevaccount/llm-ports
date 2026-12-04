@@ -1,0 +1,10 @@
+# unlocked-installs baseline: per file and kind, installs that do not resolve from a lock.
+# SHRINK-ONLY (`ci-unlocked-installs`): a new row or a grown count fails CI. Re-freeze: --write.
+# Each row needs an OWNER and a FIX here (`# OWNER path|kind: who -- the plan`), or a reason it is
+# intentional (a compatibility matrix that must resolve fresh). The fix: a lock with hashes
+# (`uv pip compile --universal --generate-hashes --output-file=requirements.lock requirements.in`)
+# installed with `pip install --require-hashes --no-deps -r requirements.lock`; `npm ci`; `uv sync --locked`.
+# OWNER .github/workflows/ci.yml|uv-pip: llm-ports maintainers -- INTENTIONAL -- lowest-direct / published-wheel matrix must resolve fresh
+# OWNER .github/workflows/semconv-drift.yml|uv-sync: llm-ports maintainers -- MED CI -- uv sync --locked --no-dev (it re-locks silently today)
+.github/workflows/ci.yml|uv-pip|3
+.github/workflows/semconv-drift.yml|uv-sync|1

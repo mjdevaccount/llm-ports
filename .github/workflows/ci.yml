@@ -18,6 +18,7 @@
 #   test         the one required check: green only when every job above is (changelog may skip:
 #                it runs on pull_request only)
 #   dependency-review   a PR adding a vulnerable dependency is red (via `test`)
+#   unlocked-installs   a PR adding an install that does not resolve from a lock is red (via `test`)
 #   gitleaks / dup-code   ci-kit's reusable workflows, called the way every consumer calls them
 #
 # release.yml calls this whole workflow (`workflow_call`) before it builds anything to publish.
@@ -200,7 +201,7 @@ jobs:
   test:
     name: test
     if: always()
-    needs: [lint, types, pytest, test-lowest, core-only, build, docs, changelog, dependency-review]
+    needs: [lint, types, pytest, test-lowest, core-only, build, docs, changelog, dependency-review, unlocked-installs]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -249,3 +250,13 @@ jobs:
     uses: mjdevaccount/ci-kit/.github/workflows/dup-code.yml@v1
     with:
       args: --baseline .github/jscpd-baseline.json
+
+  # No new package install that does not resolve from a lock: ci-kit's `ci-unlocked-installs`
+  # (OpenSSF Scorecard Pinned-Dependencies + the kit's rules). Shrink-only baseline
+  # ci/unlocked-installs-baseline.txt, each row with an OWNER + FIX: test-lowest's and core-only's
+  # `uv pip install` rows are the compatibility matrix and resolve fresh on purpose. `test` needs
+  # it, so it is required on every PR. Reports as "unlocked-installs / lint".
+  unlocked-installs:
+    permissions:
+      contents: read
+    uses: mjdevaccount/ci-kit/.github/workflows/unlocked-installs.yml@v1
