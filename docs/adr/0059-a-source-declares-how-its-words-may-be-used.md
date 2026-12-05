@@ -95,6 +95,11 @@ Option 3.
   quote the source back; `restate_check` packages it for `call.verified`, so a copy earns a re-ask
   and one that persists ends `rejected`.
 - `rag.cite.render(answer, citations=...)` prints kept claims with `[n]` markers and a source list.
+- `call.roles.usage_check(usage, sources, text_of=...)` is the one way from a usage to its wording
+  check: `restate_check` under the declared limit for `restate`, None for the cited usages. A
+  `restate` with a missing or unusable limit, or an unknown usage word (which reads as
+  `restate`), gets a check that refuses every answer (`NO_LIMIT_REASON`): a bad declaration
+  fails closed, never open.
 
 Option 1 lets two surfaces treat one source differently, which is the failure this closes.
 Option 2 would duplicate the declaration checks and split one plane in two.
@@ -104,7 +109,7 @@ Option 2 would duplicate the declaration checks and split one plane in two.
 - Good: a source's usage is one line in the consumer's table, and a test of `usage_problems`
   fails the moment a reader of a cited source runs under a mode that does not cite.
 - Good: the restatement check is exact and pinned by a golden file of self-written texts
-  (`tests/fixtures/restate/golden.json`), including both sides of each bound.
+  (`tests/fixtures/restate/golden.json`), including both sides of the run bound and of the share bound.
 - Bad: the overlap measure is lexical. A close paraphrase with synonyms passes it; it catches
   copying, not closeness of idea, which is the point of a restatement.
 - Bad: a short shared stock phrase counts toward the run. The limit is per source so a consumer

@@ -27,7 +27,8 @@ Invariants:
     - `overlap` compares WORDS, case-folded, with punctuation and every token holding a digit
       removed: a figure is a fact a restatement may repeat, never wording it copied. It is
       exact (no sampling, no hashing), so the same text and sources give the same numbers.
-    - `restate_problems` is empty exactly when `overlap` is within the `OverlapLimit`.
+    - `restate_problems` is empty exactly when the `OverlapLimit` is usable and `overlap` is
+      within it; an unusable limit (a NaN, a share above 1) is a problem, never a pass.
 
 Rationale: ADR-0049 (quotes), ADR-0059 (restatements).
 """
@@ -171,7 +172,7 @@ class OverlapLimit:
         out: list[str] = []
         if self.n < 2:
             out.append(f"n must be at least 2, got {self.n}")
-        if not 0.0 <= self.max_share <= 1.0:
+        if not 0.0 <= self.max_share <= 1.0:  # a NaN fails this too
             out.append(f"max_share must be within 0..1, got {self.max_share}")
         if self.max_run < 1:
             out.append(f"max_run must be at least 1, got {self.max_run}")
@@ -248,13 +249,16 @@ def restate_problems(
         path: The answer part the problems name.
 
     Returns:
-        At most two `Problem`s, worded for one re-ask (a run too long, a share too high). The
-        words of the run are never quoted back, so a problem line does not carry source text.
-        Never raises.
+        At most two `Problem`s, worded for one re-ask (a run too long, a share too high), or one
+        naming an unusable limit. The words of the run are never quoted back, so a problem line
+        does not carry source text. Never raises.
     """
+    bad = limit.problems()
+    if bad:
+        return [Problem(path, "the overlap limit is unusable, so the text cannot be checked", "; ".join(bad))]
     got = overlap(text, sources, n=limit.n)
     out: list[Problem] = []
-    if got.run > limit.max_run:
+    if not got.run <= limit.max_run:
         out.append(
             Problem(
                 path,
@@ -262,7 +266,7 @@ def restate_problems(
                 f"{got.run} words in a row from source {got.source}, at most {limit.max_run}",
             )
         )
-    if got.share > limit.max_share:
+    if not got.share <= limit.max_share:
         out.append(
             Problem(
                 path,

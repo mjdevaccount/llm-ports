@@ -555,6 +555,7 @@
   "GroundingMode",
   "LadderCheck",
   "MAPPING_SOURCE",
+  "NO_LIMIT_REASON",
   "OutcomeLike",
   "Role",
   "SCHEMA_VERSIONS",
@@ -573,6 +574,7 @@
   "refused",
   "shadow_gates",
   "shadow_problems",
+  "usage_check",
   "usage_of",
   "usage_problems"
  ],

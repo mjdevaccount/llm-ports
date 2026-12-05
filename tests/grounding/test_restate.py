@@ -100,3 +100,24 @@ async def test_a_copy_that_persists_is_rejected_never_shipped() -> None:
     got = await verified(ROLE, prompt="restate it", output=str, check=check, generator=gen)
     assert got.verdict == "rejected" and got.value is None
     assert got.reason is not None and "17 words in a row" in got.reason
+
+
+def test_the_share_bound_is_inclusive() -> None:
+    by_id = {c["id"]: c for c in GOLDEN["cases"]}
+    assert by_id["share_at_the_bound"]["share"] == LIMIT.max_share and by_id["share_at_the_bound"]["ok"]
+    assert by_id["share_past_the_bound"]["share"] > LIMIT.max_share
+    assert by_id["share_past_the_bound"]["run"] <= LIMIT.max_run and not by_id["share_past_the_bound"]["ok"]
+
+
+@pytest.mark.parametrize(
+    "limit",
+    [
+        quotes.OverlapLimit(n=4, max_share=float("nan"), max_run=100),
+        quotes.OverlapLimit(n=4, max_share=2.0, max_run=100),
+        quotes.OverlapLimit(n=1, max_share=0.1, max_run=100),
+    ],
+)
+def test_an_unusable_limit_is_a_problem_never_a_pass(limit: quotes.OverlapLimit) -> None:
+    got = quotes.restate_problems(GOLDEN["cases"][0]["text"], SOURCES, limit)
+    assert len(got) == 1 and "unusable" in got[0].reason
+    assert quotes.restate_problems("entirely fresh wording here", SOURCES, limit) == got

@@ -74,6 +74,24 @@
       "ok": false
     },
     {
+      "id": "share_at_the_bound",
+      "text": "Patience matters, so keep it somewhere warm until big bubbles appear.",
+      "words": 11,
+      "share": 0.25,
+      "run": 5,
+      "source": 0,
+      "ok": true
+    },
+    {
+      "id": "share_past_the_bound",
+      "text": "Patience, so keep it somewhere warm until it rises nicely today.",
+      "words": 11,
+      "share": 0.375,
+      "run": 6,
+      "source": 0,
+      "ok": false
+    },
+    {
       "id": "stitched_short_runs",
       "text": "So, a lively starter. Then flour and water, and keep it. Later, until the crust turns, a deep brown.",
       "words": 19,

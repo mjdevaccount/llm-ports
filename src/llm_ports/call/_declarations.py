@@ -36,8 +36,9 @@ The source usages, most faithful first:
                    citations are printed is a render flag (`prints_citations`).
     restate        learn from the source and say it in the writer's own words: no citation is
                    printed, and the text must pass a deterministic overlap check against the
-                   source spans (`grounding.quotes.restate_check`) under the `OverlapLimit`
-                   the source declares. A failing text is re-asked or rejected, never shipped.
+                   source spans under the `OverlapLimit` the source declares (`usage_check`
+                   builds it for `call.verified`). A failing text is re-asked or rejected,
+                   never shipped; a missing or unusable limit refuses every text.
 
 Invariants:
     - Never raises: a problem is returned as a line, never thrown, so a consumer's test can list
@@ -51,11 +52,12 @@ Rationale: ADR-0048 (gates, grounding), ADR-0059 (source usage).
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol, cast
 
-from llm_ports.grounding.quotes import OverlapLimit
+from llm_ports.grounding._belt import Problem
+from llm_ports.grounding.quotes import OverlapLimit, restate_check
 
 #: The reason prefix of a reply an acceptance gate refused: `gate: <grader>: <reason>`.
 GATE_PREFIX = "gate:"
@@ -245,6 +247,16 @@ def by_grounding_mode(table: Mapping[str, str], word: str) -> frozenset[str]:
 _STRICTNESS: dict[str, int] = {"cite_optional": 0, "cite": 1, "restate": 2}
 
 
+def _kind(word: str) -> SourceUsage:
+    """A usage word as itself, an unknown one as `restate`: the usage that prints nothing and checks."""
+    return cast("SourceUsage", word) if word in SOURCE_USAGES else "restate"
+
+
+def _sources(reads: Mapping[str, Iterable[str]]) -> dict[str, tuple[str, ...]]:
+    """Read every role's sources once, so a one-shot iterable is not spent by the first walk."""
+    return {r: tuple(srcs) for r, srcs in reads.items()}
+
+
 def _tightest(limits: Iterable[OverlapLimit]) -> OverlapLimit | None:
     got = list(limits)
     if not got:
@@ -262,7 +274,8 @@ def usage_of(table: Mapping[str, Usage], reads: Mapping[str, Iterable[str]], rol
     Strictness is `restate` over `cite` over `cite_optional`. When several restated sources are
     read, the limit is the tightest of each field. A role reading both a cited and a restated
     source has no consistent usage; `usage_problems` names it, and this returns `restate`, the
-    one that never prints a source's words.
+    one that never prints a source's words. An unknown usage word also reads as `restate`, so
+    a table loaded from data fails closed (`usage_check` then refuses for the missing limit).
 
     Args:
         table: The consumer's source usage table.
@@ -272,11 +285,11 @@ def usage_of(table: Mapping[str, Usage], reads: Mapping[str, Iterable[str]], rol
     Returns:
         The role's usage, or None when it reads no declared source. Never raises.
     """
-    got = [table[s] for s in reads.get(role, ()) if s in table]
+    got = [table[s] for s in tuple(reads.get(role, ())) if s in table]
     if not got:
         return None
-    kind = max((u.kind for u in got), key=lambda k: _STRICTNESS[k])
-    limit = _tightest(u.limit for u in got if u.kind == "restate" and u.limit is not None)
+    kind = max((_kind(u.kind) for u in got), key=lambda k: _STRICTNESS[k])
+    limit = _tightest(u.limit for u in got if _kind(u.kind) == "restate" and u.limit is not None)
     return Usage(kind=kind, limit=limit if kind == "restate" else None)
 
 
@@ -323,6 +336,7 @@ def usage_problems(
             out += [f"{src}: {p}" for p in u.limit.problems()]
         elif u.limit is not None:
             out.append(f"{src}: an OverlapLimit belongs to 'restate', not {u.kind!r}")
+    reads = _sources(reads)
     read = {s for srcs in reads.values() for s in srcs}
     out += [f"{s}: declared but no role reads it" for s in sorted(table.keys() - read)]
     for role, srcs in sorted(reads.items()):
@@ -351,13 +365,53 @@ def by_usage(table: Mapping[str, Usage], reads: Mapping[str, Iterable[str]], kin
     Returns:
         The role names. Never raises.
     """
-    return frozenset(r for r in reads if (u := usage_of(table, reads, r)) is not None and u.kind == kind)
+    held = _sources(reads)
+    return frozenset(r for r in held if (u := usage_of(table, held, r)) is not None and u.kind == kind)
+
+
+#: The `Problem.reason` a `usage_check` returns when a restatement has no usable limit to be held to.
+NO_LIMIT_REASON = "the source declares no usable overlap limit, so a restatement of it cannot ship"
+
+
+def usage_check[T](
+    usage: Usage | None,
+    sources: Sequence[str | None],
+    *,
+    text_of: Callable[[T], str | None],
+    path: str = "text",
+) -> Callable[[T], list[Problem]] | None:
+    """Return the wording check a usage puts on an answer, for `call.verified`; None when it has none.
+
+    Args:
+        usage: The output's usage (`usage_of`).
+        sources: The source spans the answer was written from.
+        text_of: Reads the text out of an answer.
+        path: The answer part the problems name.
+
+    Returns:
+        For `restate`, `grounding.quotes.restate_check` under the declared limit; when the limit
+        is missing or unusable, a check that refuses every answer (`NO_LIMIT_REASON`), so a bad
+        declaration fails closed. None for `cite`, `cite_optional` and no usage: their wording
+        is not checked against the source. Never raises.
+    """
+    if usage is None or _kind(usage.kind) != "restate":
+        return None
+    limit = usage.limit
+    if limit is None or limit.problems():
+        why = "; ".join(limit.problems()) if limit is not None else "none declared"
+
+        def refuse(answer: T) -> list[Problem]:
+            return [Problem(path, NO_LIMIT_REASON, why)]
+
+        return refuse
+    return restate_check(sources, limit, text_of=text_of, path=path)
 
 
 __all__ = [
     "CITING_MODES",
     "GATE_PREFIX",
     "GROUNDING_MODES",
+    "NO_LIMIT_REASON",
     "SOURCE_USAGES",
     "GatedRole",
     "GroundingMode",
@@ -373,6 +427,7 @@ __all__ = [
     "refused",
     "shadow_gates",
     "shadow_problems",
+    "usage_check",
     "usage_of",
     "usage_problems",
 ]

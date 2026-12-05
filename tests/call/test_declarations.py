@@ -199,3 +199,35 @@ def test_by_usage_groups_the_readers() -> None:
     assert roles.by_usage(USAGE, READS, "restate") == {"blog.write"}
     assert roles.by_usage(USAGE, READS, "cite") == {"qa.answer"}
     assert roles.CITING_MODES <= roles.GROUNDING_MODES
+
+
+def test_a_one_shot_iterable_of_sources_is_read_once_per_check() -> None:
+    reads = {"qa": (s for s in ["docs", "wiki"])}
+    got = roles.usage_problems(USAGE, reads, {"qa": "graded"})
+    assert "qa: reads 'wiki', which declares no usage" in got
+    assert any(line.startswith("qa: reads cited 'docs'") for line in got)
+    assert roles.by_usage(USAGE, {"w": (s for s in ["essays"])}, "restate") == {"w"}
+
+
+def test_an_unknown_usage_word_resolves_to_restate_and_never_raises() -> None:
+    table = {"x": roles.Usage("paraphrase")}  # type: ignore[arg-type]  # a table loaded from data
+    assert roles.usage_of(table, {"r": ("x",)}, "r") == roles.Usage("restate")
+    assert roles.by_usage(table, {"r": ("x",)}, "restate") == {"r"}
+
+
+def test_usage_check_is_the_restate_check_or_none() -> None:
+    src = ["one two three four five six seven eight nine ten"]
+    assert roles.usage_check(roles.Usage("cite"), src, text_of=str) is None
+    assert roles.usage_check(None, src, text_of=str) is None
+    check = roles.usage_check(roles.Usage("restate", LIM), src, text_of=str)
+    assert check is not None
+    assert check(src[0]) != []
+    assert check("a wholly different sentence") == []
+
+
+@pytest.mark.parametrize("usage", [roles.Usage("restate"), roles.Usage("restate", OverlapLimit(4, 2.0, 8))])
+def test_usage_check_fails_closed_without_a_usable_limit(usage: roles.Usage) -> None:
+    check = roles.usage_check(usage, ["anything"], text_of=str)
+    assert check is not None
+    got = check("a wholly different sentence")
+    assert [p.reason for p in got] == [roles.NO_LIMIT_REASON]

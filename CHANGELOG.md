@@ -12,8 +12,9 @@ All notable changes to this project are documented here. The format is based on
 ### Added
 
 - A source usage axis beside the grounding modes (`call.roles`): `Usage` (`cite`, `cite_optional`,
-  `restate`), `SOURCE_USAGES`, `CITING_MODES`, `usage_of`, `usage_problems`, `by_usage` and
-  `prints_citations`. One policy per source, checked against what each role reads and its
+  `restate`), `SOURCE_USAGES`, `CITING_MODES`, `usage_of`, `usage_problems`, `by_usage`,
+  `prints_citations`, and `usage_check` (with `NO_LIMIT_REASON`), which refuses every answer when a
+  `restate` source declares no usable limit. One policy per source, checked against what each role reads and its
   grounding mode. ADR-0059.
 - `grounding.quotes.overlap`, `Overlap`, `OverlapLimit`, `words`, `restate_problems` and
   `restate_check`: an exact word n-gram share and longest shared word run between a restatement

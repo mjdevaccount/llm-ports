@@ -57,6 +57,7 @@ from llm_ports.call._declarations import (
     CITING_MODES,
     GATE_PREFIX,
     GROUNDING_MODES,
+    NO_LIMIT_REASON,
     SOURCE_USAGES,
     GatedRole,
     GroundingMode,
@@ -72,6 +73,7 @@ from llm_ports.call._declarations import (
     refused,
     shadow_gates,
     shadow_problems,
+    usage_check,
     usage_of,
     usage_problems,
 )
@@ -573,6 +575,7 @@ __all__ = [
     "GATE_PREFIX",
     "GROUNDING_MODES",
     "MAPPING_SOURCE",
+    "NO_LIMIT_REASON",
     "SCHEMA_VERSIONS",
     "SOURCE_USAGES",
     "GatedRole",
@@ -594,6 +597,7 @@ __all__ = [
     "refused",
     "shadow_gates",
     "shadow_problems",
+    "usage_check",
     "usage_of",
     "usage_problems",
 ]
