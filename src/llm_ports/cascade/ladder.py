@@ -2,8 +2,9 @@
 
 `resolve(lifecycle, request)` runs one request through, first match wins:
 
-1. **Input checks** (no model). A check that names a problem, or raises, refuses the request:
-   route `invalid`. A check that cannot run fails closed.
+1. **Input checks** (no model). A check that names a problem refuses the request: route
+   `invalid`. A check that raises fails closed (`invalid` too), and its step is `could_not_look`
+   so it is counted as a failed look, not as a bad input.
 2. **Shadow handlers** run on every request that passed the checks, whatever answers it, so a
    candidate is compared on all traffic and not only on what reached a model. Their answers are
    in `Resolution.shadow`; they never answer.
@@ -130,11 +131,15 @@ class Lifecycle[Req, T]:
             raise ValueError(f"{self.name}: duplicate rung names {names}")
 
 
-def _input_problem[Req](check: Check[Req], request: Req) -> str | None:
+def _input_step[Req](check: Check[Req], request: Req) -> Step:
+    """Run one input check. A check that raises could not look, and fails closed."""
     try:
-        return check(request)
-    except Exception as exc:  # a check that cannot run fails closed
-        return f"check raised: {_error(exc)}"
+        problem = check(request)
+    except Exception as exc:  # a check that cannot run refuses the request, counted as a failed look
+        return Step("check", _name(check), "could_not_look", reason=f"check raised: {_error(exc)}")
+    if problem is not None:
+        return Step("check", _name(check), "failed", reason=str(problem))
+    return Step("check", _name(check), "passed")
 
 
 async def _shadow[Req, T](life: Lifecycle[Req, T], request: Req, steps: list[Step]) -> dict[str, Any]:
@@ -157,6 +162,8 @@ async def _rung[Req, T](rung: Rung[Req, T], request: Req) -> tuple[Step, Generat
         res = await rung.call(request)
     except Exception as exc:  # a rung that raised could not serve
         return Step("rung", rung.name, "unavailable", reason=_error(exc)), None
+    if not isinstance(res, Generated):  # a rung that broke its contract could not serve
+        return Step("rung", rung.name, "unavailable", reason=f"returned {type(res).__name__}, not a Generated"), None
     if res.outcome in UNSERVED:
         return Step("rung", rung.name, "unavailable", reason=f"{res.outcome}: {res.reason}"), None
     if res.outcome != "ok" or res.value is None:
@@ -190,10 +197,10 @@ async def resolve[Req, T](life: Lifecycle[Req, T], request: Req) -> Resolution[T
         return Resolution("invalid", None, "", None, step.reason, 0, (step,), "")
     steps: list[Step] = []
     for check in life.checks:
-        problem = _input_problem(check, request)
-        steps.append(Step("check", _name(check), "failed" if problem is not None else "passed", reason=problem or ""))
-        if problem is not None:
-            return Resolution("invalid", None, "", None, f"{_name(check)}: {problem}", 0, tuple(steps), rid)
+        step = _input_step(check, request)
+        steps.append(step)
+        if step.status != "passed":
+            return Resolution("invalid", None, "", None, f"{step.name}: {step.reason}", 0, tuple(steps), rid)
     shadow = await _shadow(life, request, steps)
     for h in life.handlers.active:
         got = await look(h, request)

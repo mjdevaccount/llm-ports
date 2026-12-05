@@ -13,6 +13,7 @@ from llm_ports.cascade.runtime import (
     DECIDED,
     DECISION_KIND,
     RECORD_FAILED,
+    RUNG_UNAVAILABLE,
     answers_topic,
     default_label,
     shadow_topic,
@@ -20,6 +21,7 @@ from llm_ports.cascade.runtime import (
 )
 from llm_ports.learn import Example, ExamplesRead, Source, Written
 from llm_ports.learn.stores import MemoryExampleStore, MemoryRunLedger
+from llm_ports.ports import Generated
 from tests.cascade._fixtures import Model, Ticket, lifecycle, ok, password_rule, rung
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -145,7 +147,7 @@ async def test_an_outcome_that_cannot_land_says_why() -> None:
     assert (await blind.outcome(OTHER, "billing")).outcome == "request_fault"
 
 
-async def test_labels_and_keys_that_cannot_be_computed_are_left_out() -> None:
+async def test_a_key_or_label_that_raises_is_left_out_and_counted_as_a_failed_record() -> None:
     from dataclasses import replace
 
     def bad_key(_t: Ticket) -> str | None:
@@ -154,13 +156,37 @@ async def test_labels_and_keys_that_cannot_be_computed_are_left_out() -> None:
     def bad_label(_v: object) -> str:
         raise ValueError("no label")
 
-    store, ledger = MemoryExampleStore(), MemoryRunLedger(now=_now)
-    cascade = Cascade(replace(_life(), key=bad_key), ledger=ledger, examples=store, label=bad_label)
+    store, ledger, events = MemoryExampleStore(), MemoryRunLedger(now=_now), Events()
+    cascade = Cascade(replace(_life(), key=bad_key), ledger=ledger, examples=store, label=bad_label, on_event=events)
     res = await cascade.run(OTHER)
-    assert res.recorded == "ok" and store.items == []
+    assert res.recorded == "failed" and store.items == []
     assert ledger.rows[0].params["key"] is None and ledger.rows[0].metrics["label"] is None
+    failed = sorted(f["where"].split(":")[0] for _, e, f in events.seen if e == RECORD_FAILED)
+    assert failed == ["key", "label", "shadow candidate label"]
+    assert cascade.tally.snapshot()["record_failed"] == 3
     nokey = Cascade(replace(_life(), key=None), examples=MemoryExampleStore())
     assert (await nokey.run(OTHER)).recorded == "ok"
+    assert (await cascade.outcome(OTHER, "billing")).reason.startswith("label: ValueError")
+    keyless = Cascade(replace(_life(), key=bad_key), examples=MemoryExampleStore())
+    got = await keyless.outcome(OTHER, "billing")
+    assert (got.outcome, got.reason.split(":")[0]) == ("request_fault", "key")
+
+
+async def test_an_empty_key_is_still_a_key() -> None:
+    from dataclasses import replace
+
+    store = MemoryExampleStore()
+    cascade = Cascade(replace(_life(), key=lambda _t: ""), examples=store, now=_now)
+    assert (await cascade.outcome(OTHER, "billing")).ok and store.items[0].ref == {"key": ""}
+
+
+async def test_a_rung_that_cannot_be_served_is_emitted_and_counted() -> None:
+    events = Events()
+    down = rung("small", Model(Generated(value=None, outcome="unavailable")))
+    cascade = Cascade(lifecycle(rungs=(down,)), on_event=events)
+    res = await cascade.run(OTHER)
+    assert res.route == "abstain" and cascade.tally.snapshot()["unavailable"] == 1
+    assert [f["rung"] for _, e, f in events.seen if e == RUNG_UNAVAILABLE] == ["small"]
 
 
 def test_default_label() -> None:

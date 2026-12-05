@@ -18,7 +18,12 @@
    one of the declared looks; a look below the floor tests nothing and spends none.
 
 An unreadable store, registry or ledger is `could_not_run`: nothing is promoted on evidence that
-could not be read, and a look that measured nothing does not spend a look.
+could not be read, and a look that measured nothing does not spend a look. A look count that
+cannot be read, or a bar changed between looks at one candidate, is `could_not_run` too: either
+would let a candidate spend more error than its bar declares. Both sides of a held-out pair (the
+shadow answer and its truth) must be dated at or after the candidate's registration; an undated
+or incomparable time is not held out. The look's row lands BEFORE the alias moves, so a promotion
+never exists without its record.
 
 Invariants:
     - Never raises for a store, registry or ledger failure.
@@ -34,11 +39,12 @@ import logging
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Literal
 
 from llm_ports.cascade.bounds import lower_bound
 from llm_ports.cascade.handlers import Coded, Handlers, Label, load_rule
-from llm_ports.cascade.runtime import answers_topic, shadow_topic, truth_topic
+from llm_ports.cascade.runtime import RECORD_FAILED, answers_topic, shadow_topic, truth_topic
 from llm_ports.cascade.telemetry import Tally
 from llm_ports.learn import Example, ExampleStore, ModelRegistry, RunLedger, Source, Verdict, Written
 from llm_ports.learn import gate as g
@@ -54,7 +60,7 @@ ACTIVE = "active"
 PROMOTED = "llm_cascade_promoted"
 PROMOTION_REFUSED = "llm_cascade_promotion_refused"
 #: What `promote` did.
-Applied = Literal["promoted", "held", "rejected", "not_run", "alias_failed"]
+Applied = Literal["promoted", "held", "rejected", "not_run", "alias_failed", "record_failed"]
 
 
 @dataclass(frozen=True)
@@ -151,7 +157,8 @@ class Promotion:
         verdict: The gate's verdict on the candidate.
         candidate: `<rule>@<version>`; `<rule>@shadow` when no candidate could be read.
         applied: `promoted`, `held` (insufficient), `rejected` (fail), `not_run` (could not
-            run), or `alias_failed` (passed, but the registry refused the alias move).
+            run), `alias_failed` (passed, but the registry refused the alias move), or
+            `record_failed` (passed, but its row did not land, so nothing was promoted).
         recorded: The ledger's answer to the look's row.
     """
 
@@ -161,17 +168,35 @@ class Promotion:
     recorded: Written
 
 
-def _pairs(examples: Iterable[Example], shadow: str, truth: tuple[Source, ...], since: Any) -> tuple[int, int, int]:
-    """Return `(paired, agreed, undated)` over held-out shadow answers and their truth."""
+def _after(at: datetime | None, since: datetime) -> bool | None:
+    """True when `at` is at or after `since`; None when it cannot be told (no time, or mixed time zones)."""
+    if at is None:
+        return None
+    try:
+        return at >= since
+    except TypeError:  # an offset-naive time against an aware one: not provably held out
+        return None
+
+
+def _pairs(
+    examples: Iterable[Example], shadow: str, truth: tuple[Source, ...], since: datetime
+) -> tuple[int, int, int]:
+    """Return `(paired, agreed, undated)` over held-out shadow answers and held-out truth.
+
+    Both sides must be recorded at or after `since`: a label from before the candidate existed
+    may be one it was distilled from, even under a repeated request id.
+    """
     answers: dict[str, Label] = {}
-    undated = 0
     right: dict[str, tuple[int, Label]] = {}
+    undated = 0
     for e in examples:
-        if e.topic == shadow:
-            if e.at is None:
-                undated += 1
-            elif e.at >= since:
-                answers[e.subject] = e.value
+        after = _after(e.at, since)
+        if after is None:
+            undated += 1
+        elif not after:
+            continue
+        elif e.topic == shadow:
+            answers[e.subject] = e.value
         elif e.source in truth:
             rank = truth.index(e.source)
             if e.subject not in right or rank < right[e.subject][0]:
@@ -180,13 +205,23 @@ def _pairs(examples: Iterable[Example], shadow: str, truth: tuple[Source, ...], 
     return len(paired), sum(1 for s in paired if answers[s] == right[s][1]), undated
 
 
-async def _prior_look(ledger: RunLedger, candidate: str) -> int | str:
-    """Return the looks already spent on `candidate` (a `pass` or `fail` row), or why it is unknown."""
+async def _prior(ledger: RunLedger, candidate: str, bar: Bar) -> int | str:
+    """Return the looks already spent on `candidate`, or why they cannot be counted.
+
+    A spent look is a `pass` or `fail` row. Its `look` must be a whole count and its `bar` the same
+    bar: a bar changed between looks would spend more error than either declares.
+    """
     got = await ledger.latest(PROMOTION_KIND, subject=candidate, decisions=("pass", "fail"))
     if not got.ok:
         return f"ledger: {got.reason}"
-    look = got.row.params.get("look", 0) if got.row is not None else 0
-    return look if isinstance(look, int) and not isinstance(look, bool) else 0
+    if got.row is None:
+        return 0
+    look, held = got.row.params.get("look"), got.row.params.get("bar")
+    if isinstance(look, bool) or not isinstance(look, int) or look < 1:
+        return f"ledger: the last spent look of {candidate} holds no look count ({look!r})"
+    if not isinstance(held, Mapping) or dict(held) != bar.as_dict():
+        return f"the bar changed after look {look} of {candidate}; a new bar needs a new candidate"
+    return look
 
 
 async def promote(
@@ -202,14 +237,17 @@ async def promote(
 ) -> Promotion:
     """Judge the shadow candidate of `rule` once, and promote it when it clears `bar`.
 
+    The look's row is written BEFORE the alias moves: a pass whose row did not land promotes
+    nothing (`record_failed`), so no promotion exists without its record.
+
     Args:
         registry: Where the candidate (alias `shadow`) and the promoted rule (alias `active`) live.
         ledger: Where the look is recorded, and where earlier looks are counted.
         store: The `ExampleStore` the lifecycle's `Cascade` records into.
         lifecycle: The lifecycle's name (its topics).
         rule: The registered rule's name.
-        bar: The declared bar.
-        tally: Counts `promoted` / `promotion_refused`; None counts nothing.
+        bar: The declared bar; the same bar for every look at one candidate.
+        tally: Counts `promoted` / `promotion_refused` / `record_failed`; None counts nothing.
         on_event: The event hook; None logs to `llm_ports.cascade`.
 
     Returns:
@@ -219,12 +257,11 @@ async def promote(
     got = await registry.by_alias(rule, SHADOW)
     version = got.version
     candidate = f"{rule}@{version.version}" if version is not None else f"{rule}@{SHADOW}"
-    look, n, agreed, undated, verdict = 0, 0, 0, 0, None
+    look, n, agreed, undated = 0, 0, 0, 0
     if not got.ok or version is None:
-        verdict = g.could_not_run(
-            PROMOTION_KIND, f"registry: {got.reason}" if not got.ok else "no candidate in shadow", subject=candidate
-        )
-    elif isinstance(prior := await _prior_look(ledger, candidate), str):
+        reason = f"registry: {got.reason}" if not got.ok else "no candidate in shadow"
+        verdict = g.could_not_run(PROMOTION_KIND, reason, subject=candidate)
+    elif isinstance(prior := await _prior(ledger, candidate, bar), str):
         verdict = g.could_not_run(PROMOTION_KIND, prior, subject=candidate)
     else:
         read = await store.examples(
@@ -242,29 +279,56 @@ async def promote(
                 g.at_least("agreement_lower_bound", bound, bar.accuracy),
             ]
             verdict = g.decide(PROMOTION_KIND, clauses, subject=candidate, unevaluated="insufficient")
-    applied = await _apply(registry, rule, version.version if version is not None else 0, verdict)
-    params = {
-        "look": look if verdict.decision in ("pass", "fail") else None,
-        "bar": bar.as_dict(),
-        "lifecycle": lifecycle,
-    }
-    recorded = await record(
-        ledger,
-        PROMOTION_KIND,
-        verdict,
-        params=params,
-        metrics={"n": n, "agreed": agreed, "undated": undated, "applied": applied},
-    )
+    spent = verdict.decision in ("pass", "fail")
+    params = {"look": look if spent else None, "bar": bar.as_dict(), "lifecycle": lifecycle}
+    applied: Applied = _INTENDED[verdict.decision]
+    metrics = {"n": n, "agreed": agreed, "undated": undated, "applied": applied}
+    recorded = await record(ledger, PROMOTION_KIND, verdict, params=params, metrics=metrics)
+    if not recorded.ok:
+        _record_failed(tally, emit, candidate, recorded)
+    if verdict.decision == "pass" and version is not None:
+        applied = await _move(registry, ledger, rule, version.version, candidate, recorded, params)
     _count(tally, emit, applied, candidate, verdict)
     return Promotion(verdict, candidate, applied, recorded)
 
 
-async def _apply(registry: ModelRegistry, rule: str, version: int, verdict: Verdict) -> Applied:
-    outcomes: Mapping[str, Applied] = {"insufficient": "held", "fail": "rejected", "could_not_run": "not_run"}
-    if verdict.decision != "pass":
-        return outcomes[verdict.decision]
+#: What each decision does, before the alias move.
+_INTENDED: Mapping[str, Applied] = {
+    "pass": "promoted",
+    "insufficient": "held",
+    "fail": "rejected",
+    "could_not_run": "not_run",
+}
+
+
+async def _move(
+    registry: ModelRegistry,
+    ledger: RunLedger,
+    rule: str,
+    version: int,
+    candidate: str,
+    recorded: Written,
+    params: Mapping[str, Any],
+) -> Applied:
+    """Move the `active` alias for a recorded pass; record the move's failure when it fails."""
+    if not recorded.ok:
+        return "record_failed"
     moved = await registry.set_alias(rule, ACTIVE, version)
-    return "promoted" if moved.ok else "alias_failed"
+    if moved.ok:
+        return "promoted"
+    failed = g.could_not_run(PROMOTION_KIND, f"alias move failed: {moved.reason}", subject=candidate)
+    await record(ledger, PROMOTION_KIND, failed, params={**params, "look": None}, metrics={"applied": "alias_failed"})
+    return "alias_failed"
+
+
+def _record_failed(tally: Tally | None, emit: EventHook, candidate: str, recorded: Written) -> None:
+    if tally is not None:
+        tally.bump("record_failed")
+    emit(
+        logging.WARNING,
+        RECORD_FAILED,
+        {"candidate": candidate, "where": f"ledger: {recorded.outcome}: {recorded.reason}"},
+    )
 
 
 def _count(tally: Tally | None, emit: EventHook, applied: Applied, candidate: str, verdict: Verdict) -> None:

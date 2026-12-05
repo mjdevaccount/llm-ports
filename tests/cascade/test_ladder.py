@@ -105,6 +105,7 @@ async def test_input_checks_refuse_before_anything_runs() -> None:
     life = lifecycle(rungs=(rung("small", model),), checks=(crashes,))
     res = await resolve(life, RESET)
     assert res.route == "invalid" and "check raised: ValueError" in res.reason
+    assert res.steps[0].status == "could_not_look"  # a crashed check did not look; it did not fail the request
     life = lifecycle(Coded("password", password_rule, 0.99), checks=(not_empty,))
     assert (await resolve(life, RESET)).steps[0].status == "passed"
 
@@ -137,18 +138,23 @@ async def test_rungs_that_cannot_serve_or_refuse_escalate() -> None:
     async def raises(_t: Ticket) -> Generated[str]:
         raise ConnectionError("refused")
 
+    async def stranger(_t: Ticket) -> Generated[str]:
+        return "billing"  # type: ignore[return-value]  # the point: a rung that broke its contract
+
     final = Model(ok("billing"))
     life = lifecycle(
         rungs=(
             rung("gated", gated),
             rung("bad", bad),
             Rung("raises", raises, final.confidence, 0.9),
+            Rung("stranger", stranger, final.confidence, 0.9),
             rung("final", final),
         )
     )
     res = await resolve(life, OTHER)
-    assert res.by == "final" and res.model_calls == 4
-    assert [s.status for s in res.steps] == ["unavailable", "rejected", "unavailable", "accepted"]
+    assert res.by == "final" and res.model_calls == 5
+    assert [s.status for s in res.steps] == ["unavailable", "rejected", "unavailable", "unavailable", "accepted"]
+    assert "not a Generated" in res.steps[3].reason
 
 
 async def test_reply_checks_and_admission_rules() -> None:

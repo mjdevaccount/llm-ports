@@ -36,7 +36,7 @@ from llm_ports.cascade.handlers import Coded, Handlers, StoredAnswers, TableRule
 from llm_ports.cascade.ladder import Lifecycle, Rung, resolve
 from llm_ports.cascade.promote import Bar, Promotion, distill, load_rules
 from llm_ports.cascade.runtime import Cascade
-from llm_ports.cascade.telemetry import Tally, health, rates, window
+from llm_ports.cascade.telemetry import Tally, fold, health, rates, window
 
 __all__ = [
     "ROUTES",
@@ -63,6 +63,7 @@ __all__ = [
     "bounds",
     "calibrate",
     "distill",
+    "fold",
     "handlers",
     "health",
     "ladder",

@@ -221,3 +221,73 @@ async def test_the_whole_loop_shadow_then_promoted_answers_without_a_model() -> 
         lifecycle(*promoted.all, rungs=(rung("small", model),)), Ticket("new", "invoice", kind="billing")
     )
     assert (res.route, res.value, res.model_calls, model.calls) == ("coded", "billing", 0, calls)
+
+
+class FullLedger(MemoryRunLedger):
+    async def append(self, kind: str, **_: Any) -> Written:
+        return Written(0, "unavailable", "full")
+
+
+async def test_a_pass_whose_record_did_not_land_promotes_nothing() -> None:
+    reg, store, tally = MemoryModelRegistry(), MemoryExampleStore(), Tally()
+    cand = await _candidate(reg)
+    _held_out(store, cand, 200, 0, at=_registered_at() + timedelta(seconds=1))
+    seen: list[str] = []
+    got = await promote(
+        registry=reg,
+        ledger=FullLedger(),
+        store=store,
+        lifecycle=LIFE,
+        rule="queues",
+        bar=Bar(0.9),
+        tally=tally,
+        on_event=lambda _lvl, event, _f: seen.append(event),
+    )
+    assert (got.verdict.decision, got.applied, got.recorded.ok) == ("pass", "record_failed", False)
+    assert (await reg.by_alias("queues", ACTIVE)).version is None
+    snap = tally.snapshot()
+    assert (snap["record_failed"], snap["promoted"], snap["promotion_refused"]) == (1, 0, 1)
+    assert "llm_cascade_record_failed" in seen
+
+
+async def test_a_changed_bar_or_an_unreadable_look_count_cannot_be_judged() -> None:
+    from dataclasses import replace
+
+    reg, ledger, store = MemoryModelRegistry(), MemoryRunLedger(), MemoryExampleStore()
+    cand = await _candidate(reg)
+    _held_out(store, cand, 200, 30, at=_registered_at() + timedelta(seconds=1))
+    bar = Bar(0.95, min_n=100)
+    first = await promote(registry=reg, ledger=ledger, store=store, lifecycle=LIFE, rule="queues", bar=bar)
+    assert first.applied == "rejected" and ledger.rows[-1].params["look"] == 1
+    looser = await promote(registry=reg, ledger=ledger, store=store, lifecycle=LIFE, rule="queues", bar=Bar(0.8))
+    assert (looser.verdict.decision, looser.applied) == ("could_not_run", "not_run")
+    assert "bar changed" in looser.verdict.reason
+    assert (await reg.by_alias("queues", ACTIVE)).version is None
+    for bad in ("1", True, 0, None):
+        tampered = MemoryRunLedger()
+        tampered.rows.append(replace(ledger.rows[0], params={**ledger.rows[0].params, "look": bad}))
+        got = await promote(registry=reg, ledger=tampered, store=store, lifecycle=LIFE, rule="queues", bar=bar)
+        assert got.applied == "not_run" and "no look count" in got.verdict.reason, bad
+
+
+async def test_truth_recorded_before_the_candidate_never_pairs_even_under_a_reused_id() -> None:
+    reg, store = MemoryModelRegistry(), MemoryExampleStore()
+    cand = await _candidate(reg)
+    after = _registered_at() + timedelta(seconds=1)
+    for i in range(200):  # the shadow answers after; the only truth for these ids is from before
+        store.items.append(Example(shadow_topic(LIFE, cand), f"r{i}", "billing", "judge", cand, after))
+        store.items.append(Example(truth_topic(LIFE), f"r{i}", "billing", "outcome", "", T0))
+        store.items.append(Example(truth_topic(LIFE), f"r{i}", "billing", "judge", "", after))  # not truth
+    got = await promote(
+        registry=reg, ledger=MemoryRunLedger(), store=store, lifecycle=LIFE, rule="queues", bar=Bar(0.9)
+    )
+    assert (got.applied, got.verdict.blocker) == ("held", "held_out_n")
+
+
+async def test_a_naive_time_against_an_aware_one_is_undated_not_a_crash() -> None:
+    reg, ledger, store = MemoryModelRegistry(), MemoryRunLedger(), MemoryExampleStore()
+    cand = await _candidate(reg)
+    naive = datetime(2099, 1, 1)  # the point: no time zone
+    _held_out(store, cand, 200, 0, at=naive)
+    got = await promote(registry=reg, ledger=ledger, store=store, lifecycle=LIFE, rule="queues", bar=Bar(0.9))
+    assert got.applied == "held" and ledger.rows[-1].metrics["undated"] == 400

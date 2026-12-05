@@ -139,26 +139,38 @@ Option 3. Options 1 and 2 are rejected:
     to certify even with no error are skipped, a choice made from the scores alone.
 - `cascade.promote`:
   - `distill` keeps a feature key only when its majority answer's lower bound clears the bar.
-  - `promote` reads only shadow answers recorded after the candidate was registered, so they are
-    held out by construction. It pairs them with truth (`outcome`, `human`; an accepted model
+  - `promote` reads only shadow answers AND truth recorded after the candidate was registered, so
+    both are held out by construction, even when a request id repeats. A time that cannot be
+    compared with the registration (none, or no time zone against one) is counted as undated and
+    left out. It pairs them with truth (`outcome`, `human`; an accepted model
     answer only when the bar lists `model`) and decides on three clauses:
     - `held_out_n >= min_n` (floor);
     - `look <= max_looks` (veto);
     - the agreement lower bound at `alpha / max_looks` (a Bonferroni split over the declared
       looks, which keeps repeated looks honest) `>= accuracy` (bar).
 
-    A pass moves the `active` alias. An unreadable store, registry or ledger is `could_not_run`
-    and spends no look.
+    The look is recorded BEFORE the alias moves: a pass whose row did not land moves nothing
+    (`record_failed`), so no promotion exists without its record. Only `pass` and `fail` spend a
+    look. Every spent look carries its bar; a later look under another bar, or a spent look with
+    no readable count, is `could_not_run` (a new bar needs a new candidate). An unreadable store,
+    registry or ledger is `could_not_run` and spends no look.
 - `cascade.runtime.Cascade` binds a lifecycle to its ledger, store and event hook. It counts every
   resolution before recording it, so a dead sink cannot hide a decision. A record that does not
-  land is counted (`record_failed`), emitted and said on the resolution.
+  land, or loses its key or label because the key or label function raised, is counted
+  (`record_failed`), emitted and said on the resolution. A model rung that could not be served is
+  emitted per step (`llm_cascade_rung_unavailable`).
 - `cascade.telemetry`:
-  - `Tally.snapshot()` holds monotonic counters: the routes, `model_calls`, `could_not_look`, the
-    shadow answers and their agreement, `record_failed`, and promotions.
-  - `window` gives the counts between two snapshots, and None across a restart.
-  - `rates` gives the no-model, model and abstain rates, None with no decisions.
+  - `Tally.snapshot()` holds monotonic counters: the routes, `model_calls`, `unavailable` rung
+    calls, `could_not_look`, the shadow answers and their agreement, `record_failed`, and
+    promotions, plus a random per-process `epoch`.
+  - `window` gives the counts between two snapshots, and None across a restart (another epoch).
+  - `fold` gives the same counts from the decision rows, for a watcher holding only the ledger.
+  - `rates` gives the no-model, model, abstain and invalid rates over every request (a check that
+    refuses everything drives the no-model rate to zero instead of hiding), and the share of model
+    calls that could not be served; None with no requests.
   - `health` is a `Verdict` that reads `fail` when the no-model rate falls below a floor or the
-    abstain rate rises above a ceiling, `insufficient` on too few requests, and `could_not_run`
+    abstain rate rises above a ceiling (optionally, the unserved share above a ceiling),
+    `insufficient` on too few requests, and `could_not_run`
     without counts. An outside watcher runs it over published snapshots or the decision rows.
 
 ### Rejected

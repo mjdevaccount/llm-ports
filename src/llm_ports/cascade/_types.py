@@ -24,11 +24,12 @@ ROUTES: tuple[Route, ...] = ("coded", "model", "abstain", "invalid")
 HandlerState = Literal["active", "shadow"]
 #: What one step of a resolution saw.
 #:
-#: - an input check: `passed`, `failed`.
+#: - an input check: `passed`, `failed`, `could_not_look` (it raised; the request is refused).
 #: - a coded handler: `answered` (accepted), `declined` (does not apply), `below_bar`,
 #:   `could_not_look` (its store, rule or code failed).
 #: - a model rung: `accepted`, `below_bar`, `rejected` (not `ok`, a gate refused it, or a check
-#:   failed), `unavailable` (the call could not be served: `gated`, `unavailable`, or it raised),
+#:   failed), `unavailable` (the call could not be served: `gated`, `unavailable`, it raised, or
+#:   it returned something that is not a `Generated`),
 #:   `skipped` (the rung does not admit this request).
 #: - a shadow handler: `answered`, `declined`, `could_not_look`.
 StepStatus = Literal[

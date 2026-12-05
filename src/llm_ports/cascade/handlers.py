@@ -179,7 +179,9 @@ class StoredAnswers[Req]:
     Attributes:
         store: Where the labels are.
         topic: The topic they are under.
-        key: The request's feature key; matched against each example's `subject`.
+        key: The request's feature key; matched against each example's `ref["key"]`, or its
+            `subject` when it has no key (so a lifecycle's own truth topic, filed by request id
+            with the key in `ref`, is read by key).
         sources: Which label sources count; a model's own past answer is not one by default.
     """
 
@@ -201,7 +203,7 @@ class StoredAnswers[Req]:
         got = await self.store.examples([self.topic])
         if not got.ok:
             return CouldNotLook(f"store: {got.reason}")
-        hits = [e for e in got.examples if e.subject == k and e.source in self.sources]
+        hits = [e for e in got.examples if e.ref.get("key", e.subject) == k and e.source in self.sources]
         if not hits or len({e.value for e in hits}) > 1:
             return None
         sources = sorted({e.source for e in hits})

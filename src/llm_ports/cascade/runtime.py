@@ -14,8 +14,9 @@ records:
 read; a coded answer is not a label and is not written as one.
 
 Events (`EventHook`, default the stdlib logger `llm_ports.cascade`): `llm_cascade_decided` per
-request (DEBUG), `llm_cascade_could_not_look` per failed look and `llm_cascade_record_failed`
-per record that did not land (WARNING).
+request (DEBUG); `llm_cascade_could_not_look` per failed look, `llm_cascade_rung_unavailable` per
+model rung that could not be served, and `llm_cascade_record_failed` per record that did not land
+or lost its key or label because a key or label function raised (WARNING).
 
 Invariants:
     - `run` never raises for a lifecycle callable, a ledger or a store; a record that did not
@@ -45,6 +46,7 @@ from llm_ports.observability import EventHook, guarded_events
 DECIDED = "llm_cascade_decided"
 COULD_NOT_LOOK = "llm_cascade_could_not_look"
 RECORD_FAILED = "llm_cascade_record_failed"
+RUNG_UNAVAILABLE = "llm_cascade_rung_unavailable"
 _LOGGER = "llm_ports.cascade"
 
 
@@ -114,20 +116,22 @@ class Cascade[Req, T]:
         self._label = label
         self._now = now
 
-    def _key(self, request: Req) -> str | None:
+    def _key(self, request: Req) -> tuple[str | None, str]:
+        """Return the key and "", or None and why it could not be computed."""
         if self.lifecycle.key is None:
-            return None
+            return None, ""
         try:
             got = self.lifecycle.key(request)
-        except Exception:  # a key that cannot be computed records no key, never a wrong one
-            return None
-        return None if got is None else str(got)
+        except Exception as exc:  # recorded without a key, never a wrong one, and counted
+            return None, f"key: {type(exc).__name__}: {exc}"
+        return (None if got is None else str(got)), ""
 
-    def _safe_label(self, value: object) -> Label | None:
+    def _safe_label(self, value: object) -> tuple[Label | None, str]:
+        """Return the value's label and "", or None and why the label function raised."""
         try:
-            return self._label(value)
-        except Exception:  # an unlabelable answer is recorded without a label
-            return None
+            return self._label(value), ""
+        except Exception as exc:  # recorded without a label, and counted
+            return None, f"label: {type(exc).__name__}: {exc}"
 
     async def run(self, request: Req) -> Resolution[T]:
         """Resolve one request, count it, emit it and record it.
@@ -143,14 +147,16 @@ class Cascade[Req, T]:
         for s in res.steps:
             if s.status == "could_not_look":
                 self._emit(logging.WARNING, COULD_NOT_LOOK, {"lifecycle": name, "handler": s.name, "reason": s.reason})
+            elif s.stage == "rung" and s.status == "unavailable":
+                self._emit(logging.WARNING, RUNG_UNAVAILABLE, {"lifecycle": name, "rung": s.name, "reason": s.reason})
         if self._ledger is None and self._examples is None:
             return res
         return replace(res, recorded=await self._record(request, res))
 
     async def _record(self, request: Req, res: Resolution[T]) -> Literal["ok", "failed"]:
-        key = self._key(request)
-        label = self._safe_label(res.value) if res.answered else None
-        failures: list[str] = []
+        key, key_failed = self._key(request)
+        label, label_failed = self._safe_label(res.value) if res.answered else (None, "")
+        failures = [f for f in (key_failed, label_failed) if f]
         if self._ledger is not None:
             metrics = {**res.as_dict(), "label": label}
             params = {"request_id": res.request_id, "key": key}
@@ -159,7 +165,7 @@ class Cascade[Req, T]:
                 self._ledger.append(DECISION_KIND, subject=self.lifecycle.name, params=params, metrics=metrics),
             )
         if self._examples is not None:
-            batch = self._batch(res, key, label)
+            batch = self._batch(res, key, label, failures)
             if batch:
                 failures += await self._land("examples", self._examples.put(batch))
         for where in failures:
@@ -171,13 +177,15 @@ class Cascade[Req, T]:
             )
         return "failed" if failures else "ok"
 
-    def _batch(self, res: Resolution[T], key: str | None, label: Label | None) -> list[Example]:
+    def _batch(self, res: Resolution[T], key: str | None, label: Label | None, failures: list[str]) -> list[Example]:
         name, at, ref = self.lifecycle.name, self._now(), ({"key": key} if key is not None else {})
         out: list[Example] = []
         if res.route == "model" and label is not None:
             out.append(Example(answers_topic(name), res.request_id, label, "model", res.by, at, ref=ref))
         for handler, value in res.shadow.items():
-            shadow_label = self._safe_label(value)
+            shadow_label, why = self._safe_label(value)
+            if why:
+                failures.append(f"shadow {handler} {why}")
             if shadow_label is not None:
                 out.append(
                     Example(shadow_topic(name, handler), res.request_id, shadow_label, "judge", handler, at, ref=ref)
@@ -211,12 +219,20 @@ class Cascade[Req, T]:
             rid = str(self.lifecycle.request_id(request))
         except Exception as exc:  # no id: the outcome could not be matched to its decision
             return Written(0, "request_fault", f"request_id raised: {type(exc).__name__}")
-        label = self._safe_label(value)
+        label, label_failed = self._safe_label(value)
         if label is None:
-            return Written(0, "request_fault", "the value has no label")
-        key = self._key(request)
+            return Written(0, "request_fault", label_failed or "the value has no label")
+        key, key_failed = self._key(request)
+        if key_failed:  # a truth without its key could not be matched to the rule it grades
+            return Written(0, "request_fault", key_failed)
         ex = Example(
-            truth_topic(self.lifecycle.name), rid, label, source, by, self._now(), ref={"key": key} if key else {}
+            truth_topic(self.lifecycle.name),
+            rid,
+            label,
+            source,
+            by,
+            self._now(),
+            ref={"key": key} if key is not None else {},
         )
         failed = await self._land("examples", self._examples.put([ex]))
         if failed:
@@ -235,6 +251,7 @@ __all__ = [
     "DECIDED",
     "DECISION_KIND",
     "RECORD_FAILED",
+    "RUNG_UNAVAILABLE",
     "Cascade",
     "answers_topic",
     "default_label",

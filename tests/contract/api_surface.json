@@ -621,6 +621,7 @@
   "bounds",
   "calibrate",
   "distill",
+  "fold",
   "handlers",
   "health",
   "ladder",
@@ -680,6 +681,7 @@
   "DECIDED",
   "DECISION_KIND",
   "RECORD_FAILED",
+  "RUNG_UNAVAILABLE",
   "answers_topic",
   "default_label",
   "shadow_topic",
@@ -688,6 +690,7 @@
  "llm_ports.cascade.telemetry": [
   "COUNTERS",
   "DECISION_KIND",
+  "EPOCH",
   "HEALTH_GATE",
   "Tally",
   "fold",
