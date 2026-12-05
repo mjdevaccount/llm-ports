@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import pytest
 
 from llm_ports.call import roles
+from llm_ports.grounding.quotes import OverlapLimit
 
 
 @dataclass(frozen=True)
@@ -108,3 +109,93 @@ def test_by_grounding_mode_groups_the_table() -> None:
     assert roles.by_grounding_mode(table, "graded") == {"c.d", "e.f"}
     assert roles.by_grounding_mode(table, "none") == {"g.h"}
     assert roles.by_grounding_mode(table, "spans") == frozenset()
+
+
+LIM = OverlapLimit(n=4, max_share=0.25, max_run=8)
+USAGE = {
+    "docs": roles.Usage("cite"),
+    "notes": roles.Usage("cite_optional"),
+    "essays": roles.Usage("restate", LIM),
+}
+READS = {"qa.answer": ("docs",), "qa.notes": ("notes",), "blog.write": ("essays",)}
+MODES = {"qa.answer": "spans", "qa.notes": "slots", "blog.write": "graded"}
+
+
+def test_a_consistent_usage_table_has_no_problems() -> None:
+    assert roles.usage_problems(USAGE, READS, MODES) == []
+
+
+@pytest.mark.parametrize(
+    ("table", "reads", "modes", "want"),
+    [
+        ({**USAGE, "essays": roles.Usage("restate")}, READS, MODES, "essays: 'restate' needs an OverlapLimit"),
+        (
+            {**USAGE, "docs": roles.Usage("cite", LIM)},
+            READS,
+            MODES,
+            "docs: an OverlapLimit belongs to 'restate', not 'cite'",
+        ),
+        (
+            {**USAGE, "essays": roles.Usage("restate", OverlapLimit(n=1, max_share=0.2, max_run=5))},
+            READS,
+            MODES,
+            "essays: n must be at least 2, got 1",
+        ),
+        ({**USAGE, "x": roles.Usage("paraphrase")}, READS, MODES, "x: unknown usage 'paraphrase'"),  # type: ignore[arg-type]  # an unknown word must be caught
+        ({**USAGE, "old": roles.Usage("cite")}, READS, MODES, "old: declared but no role reads it"),
+        (USAGE, {**READS, "qa.more": ("wiki",)}, MODES, "qa.more: reads 'wiki', which declares no usage"),
+        (
+            USAGE,
+            READS,
+            {**MODES, "qa.answer": "graded"},
+            "qa.answer: reads cited 'docs' under mode 'graded'; a cited source needs one of ['slots', 'spans']",
+        ),
+        (
+            USAGE,
+            {**READS, "mix.both": ("docs", "essays")},
+            {**MODES, "mix.both": "spans"},
+            "mix.both: reads both a cited and a restated source; split the role",
+        ),
+    ],
+)
+def test_the_usage_guard_fires(
+    table: dict[str, roles.Usage], reads: dict[str, tuple[str, ...]], modes: dict[str, str], want: str
+) -> None:
+    assert want in roles.usage_problems(table, reads, modes)
+
+
+def test_usage_of_is_the_strictest_source_and_the_tightest_limit() -> None:
+    table = {**USAGE, "more": roles.Usage("restate", OverlapLimit(n=6, max_share=0.1, max_run=12))}
+    reads = {"r.one": ("docs",), "r.two": ("notes", "docs"), "r.three": ("essays", "more"), "r.none": ("x",)}
+    assert roles.usage_of(table, reads, "r.one") == roles.Usage("cite")
+    assert roles.usage_of(table, reads, "r.two") == roles.Usage("cite")
+    assert roles.usage_of(table, reads, "r.three") == roles.Usage("restate", OverlapLimit(4, 0.1, 8))
+    assert roles.usage_of(table, reads, "r.none") is None
+    assert roles.usage_of(table, reads, "no.such") is None
+
+
+def test_a_mixed_role_is_held_to_restate() -> None:
+    got = roles.usage_of(USAGE, {"mix": ("docs", "essays")}, "mix")
+    assert got == roles.Usage("restate", LIM)
+
+
+@pytest.mark.parametrize(
+    ("usage", "requested", "want"),
+    [
+        (roles.Usage("cite"), False, True),
+        (roles.Usage("cite"), True, True),
+        (roles.Usage("cite_optional"), False, False),
+        (roles.Usage("cite_optional"), True, True),
+        (roles.Usage("restate", LIM), True, False),
+        (None, True, True),
+        (None, False, False),
+    ],
+)
+def test_prints_citations_is_the_sources_call(usage: roles.Usage | None, requested: bool, want: bool) -> None:
+    assert roles.prints_citations(usage, requested) is want
+
+
+def test_by_usage_groups_the_readers() -> None:
+    assert roles.by_usage(USAGE, READS, "restate") == {"blog.write"}
+    assert roles.by_usage(USAGE, READS, "cite") == {"qa.answer"}
+    assert roles.CITING_MODES <= roles.GROUNDING_MODES

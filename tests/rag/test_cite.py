@@ -10,7 +10,16 @@ import pytest
 from pydantic import BaseModel, Field, ValidationError
 
 from llm_ports.call import Hooks
-from llm_ports.ports import Chunk, Citer, Claim, Generated, GenRequest, GrounderUnavailable, GroundingVerdict
+from llm_ports.ports import (
+    Chunk,
+    CitedAnswer,
+    Citer,
+    Claim,
+    Generated,
+    GenRequest,
+    GrounderUnavailable,
+    GroundingVerdict,
+)
 from llm_ports.ports.outcomes import GenerationFailed
 from llm_ports.rag import cite
 from llm_ports.testing import StubGenerator
@@ -294,3 +303,34 @@ class TestVerify:
 
         answer = CitedAnswer("q", (Claim("x", ("a", "zz")),), {"a": CHUNKS[0]})
         assert cite.cited(answer) == ((Claim("x", ("a", "zz")), (CHUNKS[0],)),)
+
+
+def _answer() -> CitedAnswer:
+    chunks = {
+        "a": Chunk(id="a", text="alpha", title="Field guide", url="https://example.com/a"),
+        "b": Chunk(id="b", text="beta", source="notes"),
+    }
+    claims = (
+        Claim("Owls hunt at night.", ("b", "a")),
+        Claim("Herons wade.", ("a", "ghost")),
+        Claim("Unsourced aside.", ()),
+    )
+    return CitedAnswer(question="q", claims=claims, chunks=chunks)
+
+
+def test_render_with_citations_numbers_sources_by_first_use() -> None:
+    assert cite.render(_answer(), citations=True) == (
+        "Owls hunt at night. [1][2] Herons wade. [2] Unsourced aside."
+        "\n\nSources:\n[1] notes\n[2] Field guide <https://example.com/a>"
+    )
+
+
+def test_render_without_citations_prints_only_the_claims() -> None:
+    assert cite.render(_answer(), citations=False) == "Owls hunt at night. Herons wade. Unsourced aside."
+
+
+def test_render_keeps_only_the_kept_claims_and_lists_only_their_sources() -> None:
+    assert cite.render(_answer(), citations=True, keep=[1]) == (
+        "Herons wade. [1]\n\nSources:\n[1] Field guide <https://example.com/a>"
+    )
+    assert cite.render(_answer(), citations=True, keep=[]) == ""
