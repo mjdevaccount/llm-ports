@@ -177,12 +177,12 @@ include_external_packages = true
 
 [[tool.importlinter.contracts]]
 id = "layers"
-name = "layers: adapters | testing > evals | rag | provenance | market > call > grounding | prompts | observability > ports | learn | forecast"
+name = "layers: adapters | testing > evals | rag | provenance | market | cascade > call > grounding | prompts | observability > ports | learn | forecast"
 type = "layers"
 containers = ["llm_ports"]
 layers = [
     "adapters | testing",
-    "evals | rag | provenance | market",
+    "evals | rag | provenance | market | cascade",
     "call",
     "grounding | prompts | observability",
     "ports | learn | forecast",
@@ -259,6 +259,7 @@ name = "only adapters and testing import a vendor library"
 type = "forbidden"
 source_modules = [
     "llm_ports.call",
+    "llm_ports.cascade",
     "llm_ports.evals",
     "llm_ports.forecast",
     "llm_ports.learn",

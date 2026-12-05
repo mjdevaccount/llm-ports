@@ -93,6 +93,7 @@ nav:
       - api/rag.md
       - api/provenance.md
       - api/market.md
+      - api/cascade.md
       - api/testing.md
       - api/adapters.md
   - Decisions:

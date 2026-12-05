@@ -7,6 +7,18 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `llm_ports.cascade`, the pre-call lifecycle: deterministic input checks, coded handlers with a
+  declared confidence (`Coded`, `Handlers`, `TableRule`, `StoredAnswers`, `load_rule`), model rungs
+  held to reply checks and a calibrated bar (`Rung`, `Lifecycle`, `resolve`), and abstain when
+  nothing clears its bar. `Cascade` counts every resolution (`Tally`), emits it, and lands
+  decisions, answers, shadow answers and outcomes in the `learn` ledger and example stores.
+  `promote` distils rules from outcomes (`distill`), runs a candidate in shadow (`load_rules`) and
+  promotes it on a declared held-out exact lower bound (`Bar`); `bounds` holds the Clopper-Pearson
+  bounds and the fixed-sequence `calibrate`; `telemetry.health` reads a collapsing no-model rate or
+  a spiking abstain rate as `fail`. ADR-0060.
+
 ## [2.2.0] - 2026-12-05
 
 ### Added
