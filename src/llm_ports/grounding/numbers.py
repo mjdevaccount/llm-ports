@@ -337,6 +337,55 @@ def _inside(spans: Sequence[tuple[int, int]], at: int) -> bool:
     return i >= 0 and spans[i][0] <= at < spans[i][1]
 
 
+#: The whole numbers a reply may write either way, digits or one word: the single number words
+#: of `NUMBER_WORDS` from two to twenty. "zero" and "one" are not number words to the law, and a
+#: compound ("twenty-two") is read word by word, so neither is in the table. Rationale: ADR-0058.
+SMALL_WORDS: dict[str, int] = {
+    w: n
+    for n, w in enumerate(
+        "two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+        "seventeen eighteen nineteen twenty".split(),
+        start=2,
+    )
+}
+_SMALL_SHOWN = re.compile(r"(?<![^\W\d_])(?:" + "|".join(SMALL_WORDS) + r")(?![^\W\d_])", re.IGNORECASE)
+_SMALL_RUN = re.compile(r"[1-9]\d?")
+#: What may not sit directly before a bare figure: a sign, a currency, or a run it continues.
+_NOT_BEFORE = "_-+\u2212$\u20ac\u00a3\u00a5.:/,#"
+#: What may not follow a bare figure: a glued letter or digit, a percent, a clock or a fraction, a
+#: decimal, a hyphen or a sign, a number or percent word, or a spaced single letter (a unit).
+_NOT_AFTER = re.compile(
+    r"\w|[%:/]|[.,]\d"
+    "|\\s*(?:[-\u2212%]|(?i:pct|" + NUMBER_WORDS.pattern.removeprefix(r"\b(?:").removesuffix(r")\b") + r")(?![A-Za-z]))"
+    r"|\s(?!a(?![A-Za-z]))[A-Za-z](?![A-Za-z])"
+)
+
+
+def _bare(text: str, start: int, end: int) -> bool:
+    """Return whether `text[start:end]` stands alone: no sign, unit, marker or neighbour run.
+
+    Pure. A figure is bare when the character before it is none of `_NOT_BEFORE` and no letter or
+    digit, and `_NOT_AFTER` does not match where it ends. "2 rooms", "(2)" and "2." are bare;
+    "2%", "2 percent", "-2", "$2", "Q2", a scale letter after it, "2 M", "2-day", "14:02", "two hundred" and
+    "twenty-two" are not.
+    """
+    before = text[start - 1] if start else ""
+    if before and (before.isalnum() or before in _NOT_BEFORE):
+        return False
+    return _NOT_AFTER.match(text, end) is None
+
+
+def _small_shown(text: str) -> tuple[set[int], set[int]]:
+    """Return the small whole numbers `text` shows bare, as digits and as words (`SMALL_WORDS`)."""
+    as_digits = {
+        int(m.group())
+        for m in NUM.finditer(text)
+        if _SMALL_RUN.fullmatch(m.group()) and 2 <= int(m.group()) <= 20 and _bare(text, m.start(), m.end())
+    }
+    as_words = {SMALL_WORDS[m.group().lower()] for m in _SMALL_SHOWN.finditer(text) if _bare(text, m.start(), m.end())}
+    return as_digits, as_words
+
+
 def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = False) -> list[str]:
     """Return every figure in `text` that no input licensed.
 
@@ -353,14 +402,18 @@ def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = 
             no whitespace, so a join never glues two halves into one. An input that shows `%`
             also licenses "percent".
         rerender: Also license a digit run that shows one allowed value again, coarser
-            (`rerenders`): for free prose over raw inputs, where a model rounds what it reads.
-            Off by default: a belt over values code printed compares them as printed.
+            (`rerenders`), and a bare whole number from two to twenty written the other way, a
+            word for digits or digits for a word ("two" for an input's bare "2", "12" for its bare
+            "twelve"; `SMALL_WORDS`): for free prose over raw inputs, where a model rounds and
+            spells what it reads. Bare means alone on both sides (`_bare`): a figure with a sign,
+            a unit, a percent or a scale is never read the other way. Off by default: a belt over
+            values code printed compares them as printed.
 
     Returns:
         The unlicensed figures in order of appearance, digit runs first, repeats kept. Empty when
         every number is licensed.
 
-    Rationale: ADR-0003, ADR-0027, ADR-0038.
+    Rationale: ADR-0003, ADR-0027, ADR-0038, ADR-0058.
     """
     body = text or ""
     ok = (words_ok or "").lower()
@@ -371,6 +424,7 @@ def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = 
     refused: list[tuple[int, int]] = []  # the scale word after a licensed run that no input showed it with
     values = _values(allowed) if rerender else []
     scaled = _scaled(words_ok or "") if rerender else {}
+    as_digits, as_words = _small_shown(words_ok or "") if rerender else (set(), set())
     for m in NUM.finditer(body):
         run, end = m.group(), m.end()
         after = body[end : end + _AFTER]
@@ -385,6 +439,8 @@ def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = 
             marked.append((end, end + scale.end()))  # an input shows this value AT this scale
             continue
         if used is None and canon(run) not in allowed:
+            if _SMALL_RUN.fullmatch(run) and int(run) in as_words and _bare(body, m.start(), end):
+                continue  # an input spelled this whole number, bare: "12" for "twelve"
             out.append(canon(run))
             continue
         if scale is None:
@@ -402,6 +458,8 @@ def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = 
     tail = []
     for w in NUMBER_WORDS.finditer(body):
         word = w.group().lower()
+        if SMALL_WORDS.get(word) in as_digits and _bare(body, w.start(), w.end()):
+            continue  # an input printed this whole number, bare: "two" for "2"
         if not _inside(marked, w.start()) and (not _word_shown(word, shown) or _inside(refused, w.start())):
             tail.append(word)
     return out + tail
@@ -519,6 +577,7 @@ __all__ = [
     "DIGITS",
     "NUM",
     "NUMBER_WORDS",
+    "SMALL_WORDS",
     "LawExamples",
     "canon",
     "digits",
