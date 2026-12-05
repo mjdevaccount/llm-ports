@@ -14,12 +14,18 @@ Three pieces, used in order:
   fail-soft: the result says `not_configured`, `ok` or `unavailable`, and an unreachable judge
   stops the run without guessing a verdict for the claims after it.
 
+`render(answer, citations=...)` prints the kept claims, with numbered markers and a source list
+when `citations` is true. Whether a surface may turn citations off is the source's usage
+(`call.roles.prints_citations`), not the surface's choice.
+
 Invariants:
     - `GenerateCiter.answer` keeps the `Citer` contract: every `evidence_ids` is a subset of the
       chunk ids it was given (the grammar makes it so; `CitedAnswer.unknown_ids()` is empty).
     - `verify` never invents a verdict: a claim it did not judge has `None`, never `supported`.
+    - `render` numbers sources in order of first citation; an id not in `answer.chunks` gets no
+      marker, so a printed marker always resolves to a listed source.
 
-Rationale: ADR-0040.
+Rationale: ADR-0040, ADR-0059 (`render`).
 """
 
 from __future__ import annotations
@@ -347,6 +353,44 @@ async def verify(items: Sequence[tuple[Claim, Sequence[Chunk]]], grounder: Groun
     return Verified("ok", tuple(verdicts), checker)
 
 
+def render(answer: CitedAnswer, *, citations: bool, keep: Iterable[int] | None = None) -> str:
+    """Print an answer's claims, with citation markers and a source list when `citations` is true.
+
+    Args:
+        answer: The cited answer.
+        citations: Print `[n]` after each claim and a `Sources:` list of `[n] title <url>` lines.
+            Pass `call.roles.prints_citations(usage, flag)` so a source's usage decides.
+        keep: The claim indexes to print (the caller's prune, e.g. without `Verified.unsupported`);
+            None prints every claim.
+
+    Returns:
+        The text: claims joined by a space, then, with citations, a blank line and the sources.
+        Empty when no claim is kept. Never raises.
+    """
+    wanted = None if keep is None else set(keep)
+    claims = [c for i, c in enumerate(answer.claims) if wanted is None or i in wanted]
+    if not citations:
+        return " ".join(c.text.strip() for c in claims)
+    number: dict[str, int] = {}
+    parts: list[str] = []
+    for c in claims:
+        marks = []
+        for cid in c.evidence_ids:
+            if cid in answer.chunks:
+                marks.append(number.setdefault(cid, len(number) + 1))
+        tag = "".join(f"[{k}]" for k in sorted(set(marks)))
+        parts.append(f"{c.text.strip()} {tag}" if tag else c.text.strip())
+    body = " ".join(parts)
+    if not number:
+        return body
+    lines = []
+    for cid, k in number.items():
+        ch = answer.chunks[cid]
+        label = ch.title or ch.source or cid
+        lines.append(f"[{k}] {label}" + (f" <{ch.url}>" if ch.url else ""))
+    return body + "\n\nSources:\n" + "\n".join(lines)
+
+
 __all__ = [
     "CLAIM_RESERVED",
     "CLAIM_TEXT_MAX",
@@ -365,5 +409,6 @@ __all__ = [
     "cited",
     "claims_of",
     "default_retry_message",
+    "render",
     "verify",
 ]

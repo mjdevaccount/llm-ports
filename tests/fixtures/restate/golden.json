@@ -1,0 +1,113 @@
+{
+  "about": "Self-written synthetic fixture for grounding.quotes.overlap and restate_problems: every text here was written for this file. Values are pinned; a change to the measure must change them on purpose.",
+  "limit": {
+    "n": 4,
+    "max_share": 0.25,
+    "max_run": 8
+  },
+  "sources": [
+    "Sourdough needs a lively starter. Feed the starter twice a day with equal weights of flour and water, and keep it somewhere warm until it doubles within six hours.",
+    "Bake the loaf in a covered pot at 250 degrees for 20 minutes, then remove the lid and bake for another 25 minutes until the crust turns a deep brown."
+  ],
+  "cases": [
+    {
+      "id": "verbatim",
+      "text": "Feed the starter twice a day with equal weights of flour and water, and keep it somewhere warm until it doubles within six hours.",
+      "words": 24,
+      "share": 1.0,
+      "run": 24,
+      "source": 0,
+      "ok": false
+    },
+    {
+      "id": "one_word_swapped",
+      "text": "Feed the starter twice a day with equal weights of flour and water, and keep it somewhere cosy until it doubles within six hours.",
+      "words": 24,
+      "share": 0.8095,
+      "run": 17,
+      "source": 0,
+      "ok": false
+    },
+    {
+      "id": "case_and_punctuation_only",
+      "text": "FEED THE STARTER -- twice a day; with equal weights of flour & water... and keep it somewhere warm!",
+      "words": 17,
+      "share": 0.7857,
+      "run": 11,
+      "source": 0,
+      "ok": false
+    },
+    {
+      "id": "own_words",
+      "text": "A healthy culture is the first requirement: give it flour and water in matching amounts morning and evening, and leave it in a warm spot so it rises to twice its size in roughly a quarter of a day.",
+      "words": 39,
+      "share": 0.0,
+      "run": 3,
+      "source": 0,
+      "ok": true
+    },
+    {
+      "id": "figures_repeat_words_do_not",
+      "text": "Start with the lid on at 250 degrees for 20 minutes; uncover it for the final 25 so the outside darkens properly.",
+      "words": 19,
+      "share": 0.0625,
+      "run": 4,
+      "source": 1,
+      "ok": true
+    },
+    {
+      "id": "run_at_the_bound",
+      "text": "Once fed, people often say you should keep it somewhere warm until it doubles within about half a day, though a cooler kitchen simply means waiting longer before you mix the dough itself.",
+      "words": 33,
+      "share": 0.1667,
+      "run": 8,
+      "source": 0,
+      "ok": true
+    },
+    {
+      "id": "run_one_past_the_bound",
+      "text": "Once fed, people often say you should keep it somewhere warm until it doubles within six or seven hours, though a cooler kitchen simply means waiting longer before you mix the dough itself.",
+      "words": 33,
+      "share": 0.2,
+      "run": 9,
+      "source": 0,
+      "ok": false
+    },
+    {
+      "id": "share_at_the_bound",
+      "text": "Patience matters, so keep it somewhere warm until big bubbles appear.",
+      "words": 11,
+      "share": 0.25,
+      "run": 5,
+      "source": 0,
+      "ok": true
+    },
+    {
+      "id": "share_past_the_bound",
+      "text": "Patience, so keep it somewhere warm until it rises nicely today.",
+      "words": 11,
+      "share": 0.375,
+      "run": 6,
+      "source": 0,
+      "ok": false
+    },
+    {
+      "id": "stitched_short_runs",
+      "text": "So, a lively starter. Then flour and water, and keep it. Later, until the crust turns, a deep brown.",
+      "words": 19,
+      "share": 0.4375,
+      "run": 7,
+      "source": 1,
+      "ok": false
+    },
+    {
+      "id": "too_short_for_ngrams",
+      "text": "Warm starter.",
+      "words": 2,
+      "share": 0.0,
+      "run": 1,
+      "source": 0,
+      "ok": true
+    }
+  ]
+}

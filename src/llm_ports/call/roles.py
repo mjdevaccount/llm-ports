@@ -33,8 +33,9 @@ Invariants:
     - A model id is written once: a schema 2 tier names a model key, and `[models.<key>] id` is
       the only place the wire string lives.
 
-The per-role declarations a consumer keeps beside its roles (shadow gates, grounding modes) and
-the checks that hold them against the registered roles are re-exported here (ADR-0048).
+The per-role declarations a consumer keeps beside its roles (shadow gates, grounding modes, source
+usage) and the checks that hold them against the registered roles are re-exported here (ADR-0048,
+ADR-0059).
 
 Rationale: ADR-0022.
 """
@@ -53,18 +54,28 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from llm_ports.call._declarations import (
+    CITING_MODES,
     GATE_PREFIX,
     GROUNDING_MODES,
+    NO_LIMIT_REASON,
+    SOURCE_USAGES,
     GatedRole,
     GroundingMode,
     OutcomeLike,
+    SourceUsage,
+    Usage,
     by_grounding_mode,
+    by_usage,
     enforced,
     grounding_mode,
     grounding_problems,
+    prints_citations,
     refused,
     shadow_gates,
     shadow_problems,
+    usage_check,
+    usage_of,
+    usage_problems,
 )
 from llm_ports.call._frozen import freeze
 from llm_ports.call.context import ContextMode, TrimPolicy
@@ -560,23 +571,33 @@ class Role:
 
 
 __all__ = [
+    "CITING_MODES",
     "GATE_PREFIX",
     "GROUNDING_MODES",
     "MAPPING_SOURCE",
+    "NO_LIMIT_REASON",
     "SCHEMA_VERSIONS",
+    "SOURCE_USAGES",
     "GatedRole",
     "GroundingMode",
     "LadderCheck",
     "OutcomeLike",
     "Role",
+    "SourceUsage",
     "Tier",
     "TierTable",
+    "Usage",
     "by_grounding_mode",
+    "by_usage",
     "enforced",
     "grounding_mode",
     "grounding_problems",
     "load_tiers",
+    "prints_citations",
     "refused",
     "shadow_gates",
     "shadow_problems",
+    "usage_check",
+    "usage_of",
+    "usage_problems",
 ]

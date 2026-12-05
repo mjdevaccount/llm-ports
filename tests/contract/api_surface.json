@@ -548,25 +548,35 @@
   "WirePolicy"
  ],
  "llm_ports.call.roles": [
+  "CITING_MODES",
   "GATE_PREFIX",
   "GROUNDING_MODES",
   "GatedRole",
   "GroundingMode",
   "LadderCheck",
   "MAPPING_SOURCE",
+  "NO_LIMIT_REASON",
   "OutcomeLike",
   "Role",
   "SCHEMA_VERSIONS",
+  "SOURCE_USAGES",
+  "SourceUsage",
   "Tier",
   "TierTable",
+  "Usage",
   "by_grounding_mode",
+  "by_usage",
   "enforced",
   "grounding_mode",
   "grounding_problems",
   "load_tiers",
+  "prints_citations",
   "refused",
   "shadow_gates",
-  "shadow_problems"
+  "shadow_problems",
+  "usage_check",
+  "usage_of",
+  "usage_problems"
  ],
  "llm_ports.call.schema": [
   "ANALYSIS_KEY",
@@ -914,10 +924,16 @@
  ],
  "llm_ports.grounding.quotes": [
   "Kept",
+  "Overlap",
+  "OverlapLimit",
   "QUOTE_ABSTAINS",
   "keep_grounded",
   "normalize",
-  "quote_abstain"
+  "overlap",
+  "quote_abstain",
+  "restate_check",
+  "restate_problems",
+  "words"
  ],
  "llm_ports.grounding.slots": [
   "ID",
@@ -1335,6 +1351,7 @@
   "cited",
   "claims_of",
   "default_retry_message",
+  "render",
   "verify"
  ],
  "llm_ports.rag.fuse": [
