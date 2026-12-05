@@ -367,3 +367,10 @@ precision = 1
 [tool.uv.sources]
 learn-kit = { git = "https://github.com/mjdevaccount/groundwork", tag = "learn-kit-v0.4.0", subdirectory = "packages/learn-kit" }
 honesty-stats = { git = "https://github.com/mjdevaccount/groundwork", tag = "learn-kit-v0.4.0", subdirectory = "packages/honesty-stats" }
+
+# lettucedetect 0.2 depends on rag-fact-checker, whose 0.1.5 (its newest) pins python-dotenv==1.0.1:
+# GHSA-mf9w-mj56-hr94, a symlink-following file overwrite in `set_key`, fixed in 1.2.2. rag-fact-checker
+# only calls `dotenv.load_dotenv()`, which 1.2.2 keeps, so the exact pin is overridden for this lock.
+# Drop this when a rag-fact-checker release allows python-dotenv >= 1.2.2.
+[tool.uv]
+override-dependencies = ["python-dotenv>=1.2.2"]
