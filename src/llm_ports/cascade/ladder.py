@@ -193,7 +193,7 @@ async def resolve[Req, T](life: Lifecycle[Req, T], request: Req) -> Resolution[T
     try:
         rid = str(life.request_id(request))
     except Exception as exc:  # no id means no record can be matched to an outcome later
-        step = Step("check", "request_id", "failed", reason=_error(exc))
+        step = Step("check", "request_id", "could_not_look", reason=_error(exc))
         return Resolution("invalid", None, "", None, step.reason, 0, (step,), "")
     steps: list[Step] = []
     for check in life.checks:

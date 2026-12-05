@@ -149,8 +149,11 @@ Option 3. Options 1 and 2 are rejected:
     - the agreement lower bound at `alpha / max_looks` (a Bonferroni split over the declared
       looks, which keeps repeated looks honest) `>= accuracy` (bar).
 
-    The look is recorded BEFORE the alias moves: a pass whose row did not land moves nothing
-    (`record_failed`), so no promotion exists without its record. Only `pass` and `fail` spend a
+    The look is recorded BEFORE the alias moves, with what the verdict `intended`: a pass whose
+    row did not land moves nothing (`record_failed`), so no promotion exists without its record,
+    and a move that then fails is a second row (`alias_failed`), counted when it cannot land.
+    Every time the pairing could have used being incomparable is `could_not_run`, not "too few
+    cases". A store, registry or ledger that raises instead of answering reads as unreadable. Only `pass` and `fail` spend a
     look. Every spent look carries its bar; a later look under another bar, or a spent look with
     no readable count, is `could_not_run` (a new bar needs a new candidate). An unreadable store,
     registry or ledger is `could_not_run` and spends no look.

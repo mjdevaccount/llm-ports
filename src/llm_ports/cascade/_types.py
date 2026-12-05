@@ -24,7 +24,8 @@ ROUTES: tuple[Route, ...] = ("coded", "model", "abstain", "invalid")
 HandlerState = Literal["active", "shadow"]
 #: What one step of a resolution saw.
 #:
-#: - an input check: `passed`, `failed`, `could_not_look` (it raised; the request is refused).
+#: - an input check (and the `request_id` function): `passed`, `failed`, `could_not_look` (it
+#:   raised; the request is refused).
 #: - a coded handler: `answered` (accepted), `declined` (does not apply), `below_bar`,
 #:   `could_not_look` (its store, rule or code failed).
 #: - a model rung: `accepted`, `below_bar`, `rejected` (not `ok`, a gate refused it, or a check

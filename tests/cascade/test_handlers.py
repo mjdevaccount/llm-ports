@@ -66,11 +66,11 @@ async def test_a_table_rule_answers_its_keys_only() -> None:
 async def test_stored_answers_answer_agreeing_trusted_labels() -> None:
     store = MemoryExampleStore(
         [
-            Example("q", "billing", "billing", "outcome", at=T0),
-            Example("q", "billing", "billing", "human", at=T0),
-            Example("q", "access", "access", "outcome"),
-            Example("q", "access", "security", "human"),
-            Example("q", "spam", "spam", "model"),
+            Example("q", "r1", "billing", "outcome", at=T0, ref={"key": "billing"}),
+            Example("q", "r2", "billing", "human", at=T0, ref={"key": "billing"}),
+            Example("q", "r3", "access", "outcome", ref={"key": "access"}),
+            Example("q", "r4", "security", "human", ref={"key": "access"}),
+            Example("q", "r5", "spam", "model", ref={"key": "spam"}),
         ]
     )
     cache = StoredAnswers(store, "q", ticket_kind)
@@ -117,3 +117,30 @@ async def test_an_unreadable_registry_gives_a_handler_that_cannot_look(tmp_path:
     handler = await load_rule(reg, "queues", alias="active", key=ticket_kind, declared=0.95)
     got = await look(handler, Ticket("a", "x", kind="billing"))
     assert isinstance(got, CouldNotLook) and got.reason.startswith("registry:")
+
+
+async def test_stored_answers_match_the_recorded_key_never_the_request_id() -> None:
+    store = MemoryExampleStore(
+        [
+            # what a Cascade records: the request id as subject, the feature key in ref
+            Example("q", "t1", "billing", "outcome", at=T0, ref={"key": "billing"}),
+            Example("q", "t2", "billing", "outcome", at=T0, ref={"key": "billing"}),
+            # a request whose key could not be computed: its id must never be read as a key
+            Example("q", "access", "spam", "outcome", at=T0),
+        ]
+    )
+    cache = StoredAnswers(store, "q", ticket_kind)
+    got = await cache(Ticket("a", "x", kind="billing"))
+    assert isinstance(got, Answer) and got.value == "billing" and got.reason.startswith("2 stored")
+    assert await cache(Ticket("a", "x", kind="t1")) is None
+    assert await cache(Ticket("a", "x", kind="access")) is None
+
+
+async def test_a_registry_that_raises_gives_a_handler_that_cannot_look() -> None:
+    class Raising(MemoryModelRegistry):
+        async def by_alias(self, name: str, alias: str) -> object:  # type: ignore[override]  # the point: it raises
+            raise OSError("disk gone")
+
+    handler = await load_rule(Raising(), "queues", alias="active", key=ticket_kind, declared=0.95)
+    got = await look(handler, Ticket("a", "x", kind="billing"))
+    assert isinstance(got, CouldNotLook) and "raised OSError" in got.reason

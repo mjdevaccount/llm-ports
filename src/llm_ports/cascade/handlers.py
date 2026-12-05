@@ -30,8 +30,9 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, cast
 
+from llm_ports.cascade._guard import guarded
 from llm_ports.cascade._types import Answer, CouldNotLook, HandlerState, Looked
-from llm_ports.learn import ExampleStore, ModelRegistry, Source
+from llm_ports.learn import ExampleStore, ModelRegistry, Source, VersionRead
 
 #: What a coded handler is: a function of the request, synchronous or async.
 type HandlerFn[Req, T] = Callable[[Req], Looked[T] | Awaitable[Looked[T]]]
@@ -179,9 +180,8 @@ class StoredAnswers[Req]:
     Attributes:
         store: Where the labels are.
         topic: The topic they are under.
-        key: The request's feature key; matched against each example's `ref["key"]`, or its
-            `subject` when it has no key (so a lifecycle's own truth topic, filed by request id
-            with the key in `ref`, is read by key).
+        key: The request's feature key; matched against each example's `ref["key"]` only. An
+            example with no key never matches: its subject is a request id, never a key.
         sources: Which label sources count; a model's own past answer is not one by default.
     """
 
@@ -203,7 +203,7 @@ class StoredAnswers[Req]:
         got = await self.store.examples([self.topic])
         if not got.ok:
             return CouldNotLook(f"store: {got.reason}")
-        hits = [e for e in got.examples if e.ref.get("key", e.subject) == k and e.source in self.sources]
+        hits = [e for e in got.examples if e.ref.get("key") == k and e.source in self.sources]
         if not hits or len({e.value for e in hits}) > 1:
             return None
         sources = sorted({e.source for e in hits})
@@ -246,7 +246,7 @@ async def load_rule[Req](
         request when the registry could not be read or the version holds no `rules` mapping.
         Never raises for a registry failure.
     """
-    got = await registry.by_alias(name, alias)
+    got = await guarded(lambda: registry.by_alias(name, alias), lambda why: VersionRead(None, "unavailable", why))
     if not got.ok:
         return Coded(f"{name}@{alias}", _cannot(f"registry: {got.reason}"), declared, state)
     if got.version is None:

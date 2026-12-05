@@ -17,7 +17,8 @@ All notable changes to this project are documented here. The format is based on
   `promote` distils rules from outcomes (`distill`), runs a candidate in shadow (`load_rules`) and
   promotes it on a declared held-out exact lower bound (`Bar`); `bounds` holds the Clopper-Pearson
   bounds and the fixed-sequence `calibrate`; `telemetry.health` reads a collapsing no-model rate or
-  a spiking abstain rate as `fail`. ADR-0060.
+  a spiking abstain rate as `fail`, over a `window` of one process's snapshots (`epoch`) or a
+  `fold` of the decision rows. ADR-0060.
 
 ## [2.2.0] - 2026-12-05
 

@@ -115,7 +115,7 @@ async def test_a_request_without_an_id_is_invalid() -> None:
         raise KeyError("id")
 
     res = await resolve(Lifecycle("tickets", no_id), RESET)
-    assert (res.route, res.request_id) == ("invalid", "")
+    assert (res.route, res.request_id, res.steps[0].status) == ("invalid", "", "could_not_look")
 
 
 async def test_shadow_handlers_run_on_every_request_and_never_answer() -> None:

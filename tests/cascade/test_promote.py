@@ -47,7 +47,7 @@ def test_distill_keeps_only_keys_whose_lower_bound_clears() -> None:
     examples = [ex("billing", "billing", i) for i in range(60)]
     examples += [ex("access", "access" if i % 5 else "security", i) for i in range(60)]
     examples += [ex("rare", "rare", i) for i in range(5)]
-    examples += [Example(LIFE, "nokey", "x", "outcome")]
+    examples += [Example(LIFE, "nokey", "x", "outcome"), Example(LIFE, "k", "x", "outcome", ref={"other": "x"})]
     table = distill(examples, min_n=20, accuracy=0.9)
     assert list(table["rules"]) == ["billing"]
     entry = table["rules"]["billing"]
@@ -290,4 +290,66 @@ async def test_a_naive_time_against_an_aware_one_is_undated_not_a_crash() -> Non
     naive = datetime(2099, 1, 1)  # the point: no time zone
     _held_out(store, cand, 200, 0, at=naive)
     got = await promote(registry=reg, ledger=ledger, store=store, lifecycle=LIFE, rule="queues", bar=Bar(0.9))
-    assert got.applied == "held" and ledger.rows[-1].metrics["undated"] == 400
+    assert (got.applied, ledger.rows[-1].metrics["undated"]) == ("not_run", 400)
+    assert "could not be compared" in got.verdict.reason and ledger.rows[-1].params["look"] is None
+
+
+class OnceLedger(MemoryRunLedger):
+    """Takes the first row, refuses every later one."""
+
+    async def append(self, kind: str, **kw: Any) -> Written:
+        if self.rows:
+            return Written(0, "unavailable", "full")
+        return await super().append(kind, **kw)
+
+
+async def test_a_failed_alias_move_is_never_on_the_record_as_promoted() -> None:
+    reg, store, tally, ledger = StuckRegistry(), MemoryExampleStore(), Tally(), OnceLedger()
+    cand = await _candidate(reg)
+    _held_out(store, cand, 200, 0, at=_registered_at() + timedelta(seconds=1))
+    got = await promote(
+        registry=reg, ledger=ledger, store=store, lifecycle=LIFE, rule="queues", bar=Bar(0.9), tally=tally
+    )
+    assert (got.verdict.decision, got.applied) == ("pass", "alias_failed")
+    assert [r.metrics.get("applied") for r in ledger.rows] == [None]  # the row says what was intended
+    assert ledger.rows[0].metrics["intended"] == "promoted"
+    assert tally.snapshot()["record_failed"] == 1  # the alias_failed row did not land, and is counted
+
+
+async def test_stores_that_raise_are_could_not_run_never_a_crash() -> None:
+    class RaisingStore:
+        async def examples(self, topics: Sequence[str], **_: Any) -> ExamplesRead:
+            raise OSError("store gone")
+
+    class RaisingLedger(MemoryRunLedger):
+        async def latest(self, kind: str, **_: Any) -> RowRead:
+            raise OSError("ledger gone")
+
+    class RaisingRegistry(MemoryModelRegistry):
+        async def by_alias(self, name: str, alias: str) -> VersionRead:
+            raise OSError("registry gone")
+
+    class RaisingMove(MemoryModelRegistry):
+        async def set_alias(self, name: str, alias: str, version: int) -> Written:
+            if alias == ACTIVE:
+                raise OSError("alias gone")
+            return await super().set_alias(name, alias, version)
+
+    good = MemoryExampleStore()
+    reg = MemoryModelRegistry()
+    cand = await _candidate(reg)
+    _held_out(good, cand, 200, 0, at=_registered_at() + timedelta(seconds=1))
+    kw: dict[str, Any] = {"lifecycle": LIFE, "rule": "queues", "bar": Bar(0.9)}
+    for registry, ledger, store, where in (
+        (reg, MemoryRunLedger(), RaisingStore(), "store gone"),
+        (reg, RaisingLedger(), good, "ledger gone"),
+        (RaisingRegistry(), MemoryRunLedger(), good, "registry gone"),
+    ):
+        got = await promote(registry=registry, ledger=ledger, store=store, **kw)
+        assert got.applied == "not_run" and where in got.verdict.reason
+    moving = RaisingMove()
+    cand = await _candidate(moving)
+    store = MemoryExampleStore()
+    _held_out(store, cand, 200, 0, at=_registered_at() + timedelta(seconds=1))
+    got = await promote(registry=moving, ledger=MemoryRunLedger(), store=store, **kw)
+    assert got.applied == "alias_failed"

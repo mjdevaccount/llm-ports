@@ -7,7 +7,8 @@ records:
   plus the answer's `label`, params `request_id` and `key`;
 - in a `WritableExampleStore`: a model rung's accepted answer under `answers_topic` (source
   `model`, by the rung), and each shadow handler's answer under `shadow_topic` (source `judge`,
-  by the handler), each with the request id as subject and the feature key in `ref["key"]`.
+  by the handler), each with the request id as subject and the feature key in `ref["key"]`
+  (absent when there is none).
 
 `Cascade.outcome(request, value)` records what turned out to be right under `truth_topic`
 (source `outcome` by default, or `human`). Those three topics are what `promote` and `distill`
@@ -169,12 +170,7 @@ class Cascade[Req, T]:
             if batch:
                 failures += await self._land("examples", self._examples.put(batch))
         for where in failures:
-            self.tally.bump("record_failed")
-            self._emit(
-                logging.WARNING,
-                RECORD_FAILED,
-                {"lifecycle": self.lifecycle.name, "where": where, "request_id": res.request_id},
-            )
+            self._failed(where, res.request_id)
         return "failed" if failures else "ok"
 
     def _batch(self, res: Resolution[T], key: str | None, label: Label | None, failures: list[str]) -> list[Example]:
@@ -220,11 +216,13 @@ class Cascade[Req, T]:
         except Exception as exc:  # no id: the outcome could not be matched to its decision
             return Written(0, "request_fault", f"request_id raised: {type(exc).__name__}")
         label, label_failed = self._safe_label(value)
-        if label is None:
-            return Written(0, "request_fault", label_failed or "the value has no label")
         key, key_failed = self._key(request)
-        if key_failed:  # a truth without its key could not be matched to the rule it grades
-            return Written(0, "request_fault", key_failed)
+        if label_failed or key_failed:  # a truth without its key or label grades nothing
+            why = label_failed or key_failed
+            self._failed(why, rid)
+            return Written(0, "request_fault", why)
+        if label is None:
+            return Written(0, "request_fault", "the value has no label")
         ex = Example(
             truth_topic(self.lifecycle.name),
             rid,
@@ -232,18 +230,22 @@ class Cascade[Req, T]:
             source,
             by,
             self._now(),
-            ref={"key": key} if key is not None else {},
+            ref=({"key": key} if key is not None else {}),
         )
         failed = await self._land("examples", self._examples.put([ex]))
         if failed:
-            self.tally.bump("record_failed")
-            self._emit(
-                logging.WARNING,
-                RECORD_FAILED,
-                {"lifecycle": self.lifecycle.name, "where": failed[0], "request_id": rid},
-            )
+            self._failed(failed[0], rid)
             return Written(0, "unavailable", failed[0])
         return Written(1, "ok")
+
+    def _failed(self, where: str, request_id: str) -> None:
+        """Count and emit one record that did not land (or lost its key or label)."""
+        self.tally.bump("record_failed")
+        self._emit(
+            logging.WARNING,
+            RECORD_FAILED,
+            {"lifecycle": self.lifecycle.name, "where": where, "request_id": request_id},
+        )
 
 
 __all__ = [

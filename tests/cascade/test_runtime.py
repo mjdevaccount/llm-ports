@@ -167,9 +167,11 @@ async def test_a_key_or_label_that_raises_is_left_out_and_counted_as_a_failed_re
     nokey = Cascade(replace(_life(), key=None), examples=MemoryExampleStore())
     assert (await nokey.run(OTHER)).recorded == "ok"
     assert (await cascade.outcome(OTHER, "billing")).reason.startswith("label: ValueError")
-    keyless = Cascade(replace(_life(), key=bad_key), examples=MemoryExampleStore())
+    events = Events()
+    keyless = Cascade(replace(_life(), key=bad_key), examples=MemoryExampleStore(), on_event=events)
     got = await keyless.outcome(OTHER, "billing")
     assert (got.outcome, got.reason.split(":")[0]) == ("request_fault", "key")
+    assert keyless.tally.snapshot()["record_failed"] == 1 and events.names() == [RECORD_FAILED]
 
 
 async def test_an_empty_key_is_still_a_key() -> None:

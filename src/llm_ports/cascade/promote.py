@@ -14,7 +14,7 @@
      (the error split over the declared looks), at least `accuracy`.
    On `pass` it points the `active` alias at the candidate; anything else leaves the incumbent.
    Every look is one `RunLedger` row (kind `PROMOTION_KIND`, subject the candidate, params
-   `look`). Only a look that could have promoted (`pass` or `fail`: the floor was met) spends
+   `look`, metrics `intended`: what the verdict asks for, before the alias moves). Only a look that could have promoted (`pass` or `fail`: the floor was met) spends
    one of the declared looks; a look below the floor tests nothing and spends none.
 
 An unreadable store, registry or ledger is `could_not_run`: nothing is promoted on evidence that
@@ -42,11 +42,23 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
+from llm_ports.cascade._guard import guarded
 from llm_ports.cascade.bounds import lower_bound
 from llm_ports.cascade.handlers import Coded, Handlers, Label, load_rule
 from llm_ports.cascade.runtime import RECORD_FAILED, answers_topic, shadow_topic, truth_topic
 from llm_ports.cascade.telemetry import Tally
-from llm_ports.learn import Example, ExampleStore, ModelRegistry, RunLedger, Source, Verdict, Written
+from llm_ports.learn import (
+    Example,
+    ExamplesRead,
+    ExampleStore,
+    ModelRegistry,
+    RowRead,
+    RunLedger,
+    Source,
+    Verdict,
+    VersionRead,
+    Written,
+)
 from llm_ports.learn import gate as g
 from llm_ports.learn.loop import record
 from llm_ports.observability import EventHook, guarded_events
@@ -122,7 +134,7 @@ def distill(
     by_key: dict[str, Counter[Label]] = {}
     for e in examples:
         key = e.ref.get("key")
-        if key:
+        if isinstance(key, str):  # "" is a key too
             by_key.setdefault(key, Counter())[e.value] += 1
     rules: dict[str, dict[str, Any]] = {}
     for key, votes in sorted(by_key.items()):
@@ -211,7 +223,10 @@ async def _prior(ledger: RunLedger, candidate: str, bar: Bar) -> int | str:
     A spent look is a `pass` or `fail` row. Its `look` must be a whole count and its `bar` the same
     bar: a bar changed between looks would spend more error than either declares.
     """
-    got = await ledger.latest(PROMOTION_KIND, subject=candidate, decisions=("pass", "fail"))
+    got = await guarded(
+        lambda: ledger.latest(PROMOTION_KIND, subject=candidate, decisions=("pass", "fail")),
+        lambda why: RowRead(None, "unavailable", why),
+    )
     if not got.ok:
         return f"ledger: {got.reason}"
     if got.row is None:
@@ -254,7 +269,7 @@ async def promote(
         The look. Never raises for a store, registry or ledger failure.
     """
     emit = guarded_events(on_event, "llm_ports.cascade")
-    got = await registry.by_alias(rule, SHADOW)
+    got = await guarded(lambda: registry.by_alias(rule, SHADOW), lambda why: VersionRead(None, "unavailable", why))
     version = got.version
     candidate = f"{rule}@{version.version}" if version is not None else f"{rule}@{SHADOW}"
     look, n, agreed, undated = 0, 0, 0, 0
@@ -264,14 +279,17 @@ async def promote(
     elif isinstance(prior := await _prior(ledger, candidate, bar), str):
         verdict = g.could_not_run(PROMOTION_KIND, prior, subject=candidate)
     else:
-        read = await store.examples(
-            [shadow_topic(lifecycle, candidate), truth_topic(lifecycle), answers_topic(lifecycle)]
-        )
+        topics = [shadow_topic(lifecycle, candidate), truth_topic(lifecycle), answers_topic(lifecycle)]
+        read = await guarded(lambda: store.examples(topics), lambda why: ExamplesRead((), "unavailable", why))
+        if read.ok:
+            n, agreed, undated = _pairs(read.examples, shadow_topic(lifecycle, candidate), bar.truth, version.at)
         if not read.ok:
             verdict = g.could_not_run(PROMOTION_KIND, f"store: {read.reason}", subject=candidate)
+        elif n == 0 and undated:  # every time that could pair was unreadable: not "too few cases"
+            why = f"{undated} example time(s) could not be compared with the candidate's registration"
+            verdict = g.could_not_run(PROMOTION_KIND, why, subject=candidate)
         else:
             look = prior + 1
-            n, agreed, undated = _pairs(read.examples, shadow_topic(lifecycle, candidate), bar.truth, version.at)
             bound = lower_bound(agreed, n, bar.alpha / bar.max_looks)
             clauses = [
                 g.at_least("held_out_n", n, bar.min_n, role="floor"),
@@ -282,12 +300,13 @@ async def promote(
     spent = verdict.decision in ("pass", "fail")
     params = {"look": look if spent else None, "bar": bar.as_dict(), "lifecycle": lifecycle}
     applied: Applied = _INTENDED[verdict.decision]
-    metrics = {"n": n, "agreed": agreed, "undated": undated, "applied": applied}
+    metrics = {"n": n, "agreed": agreed, "undated": undated, "intended": applied}
     recorded = await record(ledger, PROMOTION_KIND, verdict, params=params, metrics=metrics)
     if not recorded.ok:
         _record_failed(tally, emit, candidate, recorded)
     if verdict.decision == "pass" and version is not None:
-        applied = await _move(registry, ledger, rule, version.version, candidate, recorded, params)
+        moving = _Move(registry, ledger, rule, version.version, candidate, tally, emit)
+        applied = await moving.apply(recorded, params)
     _count(tally, emit, applied, candidate, verdict)
     return Promotion(verdict, candidate, applied, recorded)
 
@@ -301,24 +320,35 @@ _INTENDED: Mapping[str, Applied] = {
 }
 
 
-async def _move(
-    registry: ModelRegistry,
-    ledger: RunLedger,
-    rule: str,
-    version: int,
-    candidate: str,
-    recorded: Written,
-    params: Mapping[str, Any],
-) -> Applied:
-    """Move the `active` alias for a recorded pass; record the move's failure when it fails."""
-    if not recorded.ok:
-        return "record_failed"
-    moved = await registry.set_alias(rule, ACTIVE, version)
-    if moved.ok:
-        return "promoted"
-    failed = g.could_not_run(PROMOTION_KIND, f"alias move failed: {moved.reason}", subject=candidate)
-    await record(ledger, PROMOTION_KIND, failed, params={**params, "look": None}, metrics={"applied": "alias_failed"})
-    return "alias_failed"
+@dataclass(frozen=True)
+class _Move:
+    """The `active` alias move that follows a pass."""
+
+    registry: ModelRegistry
+    ledger: RunLedger
+    rule: str
+    version: int
+    candidate: str
+    tally: Tally | None
+    emit: EventHook
+
+    async def apply(self, recorded: Written, params: Mapping[str, Any]) -> Applied:
+        """Move the alias for a recorded pass; a failed move is recorded (and a failed record counted)."""
+        if not recorded.ok:
+            return "record_failed"
+        moved = await guarded(
+            lambda: self.registry.set_alias(self.rule, ACTIVE, self.version),
+            lambda why: Written(0, "unavailable", why),
+        )
+        if moved.ok:
+            return "promoted"
+        failed = g.could_not_run(PROMOTION_KIND, f"alias move failed: {moved.reason}", subject=self.candidate)
+        row = await record(
+            self.ledger, PROMOTION_KIND, failed, params={**params, "look": None}, metrics={"intended": "alias_failed"}
+        )
+        if not row.ok:
+            _record_failed(self.tally, self.emit, self.candidate, row)
+        return "alias_failed"
 
 
 def _record_failed(tally: Tally | None, emit: EventHook, candidate: str, recorded: Written) -> None:
