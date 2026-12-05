@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Any
 
 import httpx
+import pydantic_ai.exceptions
 import pytest
 from pydantic import BaseModel
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
@@ -535,5 +536,8 @@ async def test_an_output_mode_the_model_lacks_is_internal_with_no_request(wire) 
     res = await PydanticAIGenerator(model_for=model_for, on_event=events).generate(REQ, _Note)
     assert res.failure is not None
     assert (res.outcome, res.failure.kind, res.failure.retryable) == ("request_fault", "internal", False)
-    assert res.reason.startswith("UserError")
+    # pydantic-ai 2.78 raises `ModelFeatureUnsupportedError` here (pydantic/pydantic-ai#14983), a
+    # `UserError` subclass; below it, a bare `UserError`. The reason names the class either way.
+    raised = getattr(pydantic_ai.exceptions, res.reason.split(":", 1)[0], None)
+    assert isinstance(raised, type) and issubclass(raised, pydantic_ai.exceptions.UserError), res.reason
     assert wire["sent"] == [] and len(events.named("llm_call_internal_error")) == 1

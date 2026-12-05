@@ -12,7 +12,7 @@ own categories as step 4, walking the whole exception chain:
 | `ModelAuthenticationError` | `auth` |
 | `ModelNotFoundError` | `not_found` |
 | `ModelTimeoutError`, `ModelRequestTimeout`, `RunTimedOut` | `timeout`, with its phase |
-| `UserError` (the caller's configuration, e.g. an output mode the model lacks) | `internal` |
+| `UserError` (the caller's configuration, e.g. an output mode the model lacks: `ModelFeatureUnsupportedError` on 2.78+) | `internal` |
 | `RunCancelled` (the application cancelled the run), `UsageLimitExceeded`, `ConcurrencyLimitExceeded` (the agent's own queue is full) | `caller_limit` |
 | `ModelConnectionError` | `transport`, with its phase |
 | `ModelServerError`, `ModelUnavailableError` | `server` |
