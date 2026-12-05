@@ -129,10 +129,32 @@ def law(reply: Sequence[Figure], prompt: Sequence[Figure]) -> list[str]:
     text = render(prompt).lower() + ("\npercent" if "%" in render(prompt) else "")
     runs: list[str] = []
     words: list[str] = []
-    for run, spoken, _ in judged(reply, prompt):
+    as_digits = {int(p.run) for p in prompt if _small(p) and not p.after.text.strip()}
+    as_words = {SMALL[p.after.word] for p in prompt if not p.run and p.after.word in SMALL}
+    for f, (run, spoken, _) in zip(reply, judged(reply, prompt), strict=True):
+        if run and _small(f) and not f.after.text.strip() and int(f.run) in as_words:
+            run = ""  # ADR-0058: a bare small number the prompt spelled
+        if spoken and not f.run and SMALL.get(spoken) in as_digits:
+            spoken = ""  # ADR-0058: a bare small number the prompt printed
         runs += [run] if run else []
         words += [spoken] if spoken and (spoken not in text or spoken.startswith("!")) else []
     return runs + [w.lstrip("!") for w in words]
+
+
+#: ADR-0058's table, written out: the single number words two to twenty.
+SMALL = dict(
+    zip(
+        "two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+        "seventeen eighteen nineteen twenty".split(),
+        range(2, 21),
+        strict=True,
+    )
+)
+
+
+def _small(f: Figure) -> bool:
+    """A run that is a whole number from two to twenty, written with no leading zero."""
+    return f.run.isdigit() and not f.run.startswith("0") and 2 <= int(f.run) <= 20
 
 
 def _figure(
@@ -235,7 +257,11 @@ CLAUSES: list[tuple[str, list[Figure], list[Figure], list[str]]] = [
     ("4 the word after a rounding", [fig("0.5918")], [fig("0.6", " billion")], ["billion"]),
     ("4 a label is no scale", [word("net_flow_bn"), fig("19.8")], [fig("19.8", "bn")], ["19.8bn"]),
     ("4 a word the scan cannot read", [fig("20")], [fig("20", " billion_")], ["20 billion"]),
-    ("5 a spelled number needs the prompt's words", [fig("3")], [word("three")], ["three"]),
+    ("5 a spelled number needs the prompt's words", [fig("3", " R")], [word("three")], ["three"]),
+    ("6 a bare small number, spelled", [fig("3")], [word("three")], []),
+    ("6 a bare small number, as digits", [word("ten")], [fig("10")], []),
+    ("6 never past a marker", [fig("3", "%")], [word("three")], ["three"]),
+    ("6 nor onto one", [word("ten")], [fig("10", " R")], ["10"]),
     ("5 not a number: as printed only", [fig("1.2.3")], [fig("1.2.3", "B"), fig("1.2", "")], ["1.2"]),
     ("5 not a number: its zeros are no decimals", [fig("1.2.0")], [fig("120", "%"), fig("1.2", " R")], ["120", "1.2"]),
     ("5 not a number: nothing rounds to it", [fig("3.14.0")], [fig("3.1"), fig("3.14.0")], ["3.1"]),

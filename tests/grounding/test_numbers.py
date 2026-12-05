@@ -313,3 +313,66 @@ def test_the_input_side_is_bounded_by_letters_of_any_script() -> None:
     assert numbers.loose("ten", set(), "_ten_") == []
     assert numbers.loose("two hundred", set(), "hundreds") == ["two", "hundred"]
     assert "\\b" not in numbers._SHOWN_WORDS.pattern, "the input side must not inherit the reply side's bounds"
+
+
+class TestSmallWholeNumbersEitherWay:
+    """ADR-0058: in free prose, a bare whole number from two to twenty may be written as digits or as
+    one word, whichever the input used; a figure with a sign, unit, percent or scale never crosses."""
+
+    @staticmethod
+    def prose(reply: str, inputs: str) -> list[str]:
+        return numbers.loose(reply, numbers.digits(inputs), inputs, rerender=True)
+
+    @pytest.mark.parametrize(
+        ("reply", "inputs"),
+        [
+            ("Two seats were added.", "THE PANEL ADDS 2 MORE SEATS"),  # digits in, word out
+            ("12 rooms", "twelve rooms"),  # word in, digits out
+            ("ten and twenty", "items: 10, 20."),
+            ("(three) of them", "x 3."),
+            ("Nineteen", "row (19)"),
+        ],
+    )
+    def test_a_bare_small_number_is_licensed_both_ways(self, reply: str, inputs: str) -> None:
+        assert self.prose(reply, inputs) == []
+
+    @pytest.mark.parametrize(
+        ("reply", "inputs", "named"),
+        [
+            ("two", "up 2%", ["two"]),  # a percent is never read the other way
+            ("two percent up", "up 2%", ["two"]),
+            ("two", "2 percent", ["two"]),
+            ("two", "-2", ["two"]),  # a sign
+            ("two", "$2", ["two"]),  # a currency
+            ("two", "Q2 report", ["two"]),  # a glued letter
+            ("two", "2B", ["two"]),  # a scale
+            ("two", "2 M", ["two"]),  # a spaced unit letter
+            ("two", "a 2-day trip", ["two"]),  # a hyphened unit
+            ("two", "at 14:02", ["two"]),  # a clock
+            ("two", "2.5", ["two"]),  # a decimal
+            ("two", "2.0", ["two"]),  # a decimal, even an equal one
+            ("twenty", "20.5", ["twenty"]),
+            ("two", "1/2", ["two"]),  # a fraction
+            ("two", "02", ["two"]),  # a leading zero
+            ("one", "1", []),  # "one" is no number word to the law at all
+            ("thirty", "30", ["thirty"]),  # past the table
+            ("two-sided", "2 rooms", ["two"]),  # the reply's word is not bare
+            ("two hundred", "2 rooms", ["two", "hundred"]),
+            ("2%", "two rooms", ["2"]),  # nor is the reply's run
+            ("2", "two hundred", ["2"]),  # the input's word is not bare
+            ("12", "twenty-twelve", ["12"]),
+            ("22", "twenty-two", ["22"]),  # a compound is read word by word
+        ],
+    )
+    def test_a_marked_or_glued_figure_never_crosses(self, reply: str, inputs: str, named: list[str]) -> None:
+        assert self.prose(reply, inputs) == named
+
+    def test_a_belt_stays_exact(self) -> None:
+        """Without `rerender` (a belt over printed values) a figure is compared as written."""
+        assert numbers.loose("two", {"2"}, "2 rooms") == ["two"]
+        assert numbers.loose("12", set(), "twelve") == ["12"]
+
+    def test_the_table_is_the_single_number_words_two_to_twenty(self) -> None:
+        assert numbers.SMALL_WORDS["two"] == 2 and numbers.SMALL_WORDS["twenty"] == 20
+        assert len(numbers.SMALL_WORDS) == 19
+        assert all(numbers.NUMBER_WORDS.fullmatch(w) for w in numbers.SMALL_WORDS)

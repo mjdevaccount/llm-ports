@@ -7,6 +7,19 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-05
+
+### Changed
+
+- `grounding.numbers.loose(rerender=True)` (and so `call.graders.numbers_from_inputs` and the `evals`
+  claim checks) licenses a bare whole number from two to twenty written the other way: "two" for an
+  input's bare `2`, `12` for its bare "twelve". A sign, unit, percent, scale, decimal or hyphen on
+  either side blocks it, and the belts (`rerender=False`) still compare figures as written. ADR-0058.
+
+### Added
+
+- `grounding.numbers.SMALL_WORDS`: the number words read either way, two to twenty.
+
 ## [2.0.0] - 2026-12-03
 
 A major: the removals 1.63.0 and 1.64.0 announced. Every other public name is unchanged.
