@@ -78,6 +78,12 @@ The consumer's contract is a `Policy`: `kind_of` (its field map), `material_of`,
 (`decompose.enums(schema)`). `GenerateClaimJudge` renders the consumer's own claim pack with
 `claim_slots` and calls the consumer's own `generate`, so its gate, trace and retry apply.
 
+An entailment checker behind the `Grounder` port is a judge too. `grounder_claims.GrounderClaimJudge`
+wraps one, so the same claims code could not settle go to a checker of a different model family
+(ADR-0061). It answers a grounding question `supported` or `not_in_input` only, abstains on a
+contradiction question and on an empty fact table, and turns `GrounderUnavailable` into the
+claim's `could_not_run`.
+
 ```{.python title="examples/claim_judge/main.py"}
 --8<-- "examples/claim_judge/main.py"
 ```

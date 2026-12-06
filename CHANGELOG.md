@@ -7,8 +7,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-06
+
 ### Added
 
+- `llm_ports.evals.grounder_claims.GrounderClaimJudge`: any `Grounder` as a `ClaimJudge`, so an
+  entailment checker rules the claims `claim_judge.grade` could not settle, under the same
+  decomposition, pre-match and case rule as a model judge. A grounding question is answered
+  `supported` or `not_in_input`; a contradiction question and an empty fact table abstain; a
+  checker error is the claim's `could_not_run`. ADR-0061.
 - `llm_ports.cascade`, the pre-call lifecycle: deterministic input checks, coded handlers with a
   declared confidence (`Coded`, `Handlers`, `TableRule`, `StoredAnswers`, `load_rule`), model rungs
   held to reply checks and a calibrated bar (`Rung`, `Lifecycle`, `resolve`), and abstain when
