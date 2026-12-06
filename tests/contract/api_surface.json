@@ -821,6 +821,14 @@
   "resolve_pack",
   "rows_of"
  ],
+ "llm_ports.evals.grounder_claims": [
+  "ClaimText",
+  "GrounderClaimJudge",
+  "NO_CONTRADICTION",
+  "NO_FACTS",
+  "REASON_CHARS",
+  "value_text"
+ ],
  "llm_ports.evals.judge": [
   "Eligible",
   "JudgeLane",
