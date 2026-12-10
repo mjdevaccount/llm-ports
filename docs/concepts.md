@@ -91,6 +91,12 @@ model = "cheap"
 timeout = "gateway_s"
 ```
 
+A tier may also name two bounds inside that timeout, each a ladder rung: `attempt_timeout` on one
+wire request and `first_event_timeout` on a streamed reply's first event (ADR-0068). A request that
+runs past its attempt bound is a retried `timeout` with `phase="attempt"`, so a hung request leaves
+the rest of the deadline to a retry or a fallback tier. `Role.attempt_timeout_s` and
+`Role.first_event_timeout_s` override them in seconds.
+
 `call.generate` refuses a request the tier's model does not state (images without `vision`, a
 schema without `json_schema` or `json_object`, `web=True` without `web`) as `request_fault`
 before anything is sent, and stamps every result with the table's `fingerprint()` as

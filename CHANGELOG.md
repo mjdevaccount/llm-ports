@@ -7,7 +7,26 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- A tier bounds one wire request and a streamed reply's first event. `[tiers.<name>]` takes
+  `attempt_timeout` and `first_event_timeout`, each a ladder rung; `Role.attempt_timeout_s` and
+  `Role.first_event_timeout_s` override them in seconds. `call.generate` and `call.stream` pass
+  them down on the call's deadline, which until now carried the total only, so a request that hung
+  spent the whole budget and a fallback tier listed for `timeout` was never asked. A role with a
+  first-event bound is streamed internally. A table that names neither keeps its fingerprint.
+  ADR-0068.
+- `Phase` gains `"attempt"`: a request cut by its own bound is `timeout` / `attempt`. It was
+  reported as `total`, the same as the call's deadline.
+
 ### Fixed
+
+- `call.stream` ends a `Chat` that runs past the call's deadline, `DEADLINE_GRACE_S` after it, with
+  a `timeout` / `total` result, as `call.generate` does a generator. Both shipped chat adapters end
+  their own call at the deadline; a `Chat` that did not was never cut off.
+- A chat adapter's stream ends when its task does. The pydantic-ai and Agent SDK chat adapters
+  waited on their event queue alone, so a task that ended without `Finished` left the consumer
+  waiting forever; the stream now ends with one `internal` failure. ADR-0068.
 
 - A streamed reply through a legacy httpx transport reaches the caller as it arrives. The bridge
   that carries a legacy transport under the adapter's httpx2 client read every reply whole, so a
