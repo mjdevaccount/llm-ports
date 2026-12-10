@@ -15,6 +15,13 @@ All notable changes to this project are documented here. The format is based on
   for its `09:30`. A clock no input shows is read run by run as before, so nothing licensed is now
   refused, and a seconds field on its own ("23 contracts") is still named. ADR-0063.
 
+### Fixed
+
+- `evals.claim_judge.grade` no longer passes a case whose material claims ran past the claim cap.
+  A material claim past `CLAIM_CAP` is `could_not_run` (it was `skipped`), so the case is
+  `unjudgeable` unless another claim fails it; an immaterial claim past the cap is still
+  `skipped`. ADR-0064.
+
 ## [2.4.0] - 2026-12-10
 
 ### Changed

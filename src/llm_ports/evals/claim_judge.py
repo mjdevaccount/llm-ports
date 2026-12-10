@@ -55,7 +55,8 @@ QUOTE_CHARS = 160
 REASON_CHARS = 160
 #: Fact ids one verdict may cite.
 MAX_CITED = 4
-#: Claims one case sends to the judge at most; material claims go first, the rest are `skipped`.
+#: Claims one case sends to the judge at most; material claims go first. Past the cap an immaterial
+#: claim is `skipped` and a material one is `could_not_run`: it can move the case, and nobody ruled it.
 CLAIM_CAP = 24
 _ERR = 200
 
@@ -107,7 +108,8 @@ class ClaimVerdict:
         path: The claim's path.
         label: Its label, or None when it abstained, was skipped or could not run.
         outcome: `settled` (code ruled), `judged`, `abstained` (the verdict did not hold to its
-            evidence), `skipped` (not sent: immaterial, or past the cap) or `could_not_run`.
+            evidence), `skipped` (not sent: immaterial) or `could_not_run` (the judge failed, or a
+            material claim fell past the cap and was never asked).
         checker: Who ruled: `code`, the judge's model name, or empty when nobody did.
         material: Whether the claim counts toward the case label.
         reason: One line.
@@ -345,7 +347,9 @@ async def grade(
     """Judge one reply claim by claim: `leaves`, the pre-match, the judge on what remains, `aggregate`.
 
     Claims are asked one at a time, material first, up to `cap`; an immaterial claim is `skipped`
-    unless `judge_immaterial`, since it cannot move the case label.
+    unless `judge_immaterial`, since it cannot move the case label. A material claim past the cap
+    can move it and was never asked, so it is `could_not_run` and the case is `unjudgeable` unless
+    another claim fails it. Rationale: ADR-0064.
 
     Args:
         reply: The reply as text.
@@ -376,7 +380,8 @@ async def grade(
     asks.sort(key=lambda a: not a[1].material)  # stable: reply order within each group
     for n, (i, ask) in enumerate(asks):
         if n >= cap:
-            ruled[i] = ClaimVerdict(ask.path, None, "skipped", "", ask.material, f"past the cap of {cap} claims")
+            outcome: Outcome = "could_not_run" if ask.material else "skipped"
+            ruled[i] = ClaimVerdict(ask.path, None, outcome, "", ask.material, f"past the cap of {cap} claims")
         else:
             ruled[i] = await judge.judge_claim(ask, table, context=context)
     return aggregate(ruled[i] for i in sorted(ruled))
