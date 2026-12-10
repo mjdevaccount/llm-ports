@@ -50,7 +50,8 @@ def _as_httpx2_error(exc: httpx.TransportError, request: httpx2.Request) -> http
 
 
 def _is_event_stream(resp: httpx.Response) -> bool:
-    return resp.headers.get("content-type", "").split(";")[0].strip().lower() == "text/event-stream"
+    kind: str = resp.headers.get("content-type", "")
+    return kind.split(";")[0].strip().lower() == "text/event-stream"
 
 
 class _Relayed(httpx2.AsyncByteStream):
