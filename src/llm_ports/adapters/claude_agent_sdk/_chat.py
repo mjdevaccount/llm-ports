@@ -73,6 +73,7 @@ from llm_ports.ports import (
     Validator,
     failure,
 )
+from llm_ports.ports.outcomes import failure_reason
 
 with extra("agent-sdk"):
     from claude_agent_sdk import (
@@ -480,7 +481,7 @@ class AgentSdkChat(Chat):
         try:
             put(Finished(await self._converse(req, output, validate, run)))
         except Exception as exc:  # a bug in this adapter: reported as one, never a model outage
-            put(Finished(run.generated(failure("internal", reason=f"{type(exc).__name__}: {exc}"))))
+            put(Finished(run.generated(failure("internal", reason=failure_reason(exc)))))
 
     async def _converse(
         self,

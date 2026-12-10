@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Security
+
+- A trace sink no longer receives an exception's raw message. `PortObservation.fail` and `.cancel`
+  send `failure_reason(exc)`: the class, the first line of the message cut before a `body:` payload,
+  and for `fail` the cause. The line is at most `REASON_MAX` (200) characters, where it was 500 of
+  the full message. The `internal` failure of the two chat adapters and of the token-count
+  preflight carries the same line. ADR-0065.
+- `failure_reason` cuts a URL's userinfo and query string (`https://host/path?...`), where a key
+  or a DSN password can ride. ADR-0065.
+
 ## [2.5.0] - 2026-12-10
 
 ### Changed

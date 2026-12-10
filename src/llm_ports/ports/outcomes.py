@@ -14,6 +14,7 @@ Rationale: ADR-0001.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from itertools import islice
 from typing import Literal
@@ -72,7 +73,8 @@ def failure_reason(exc: BaseException, *, with_cause: bool = False) -> str:
     """Return the persisted reason line for `exc`.
 
     The line is the exception class, the status code when the exception carries one, and the
-    first line of its message cut before any `body:` payload.
+    first line of its message cut before any `body:` payload. A URL in it keeps its host and path
+    and loses its userinfo and its query string (`?...`), where a key can ride.
 
     Args:
         exc: The exception to name.
@@ -91,11 +93,22 @@ def failure_reason(exc: BaseException, *, with_cause: bool = False) -> str:
     return f"{head[: REASON_MAX - len(tail) - 4]} <- {tail}"
 
 
+#: A URL's userinfo and its query string: where a key rides when it is not in a header.
+_URL_SECRETS = re.compile(
+    r"""(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*://)(?:[^/?#@\s'"]*@)?(?P<rest>[^?#\s'">)]*)(?:[?][^\s'">)]*)?"""
+)
+
+
+def _bare_url(m: re.Match[str]) -> str:
+    return m["scheme"] + m["rest"] + ("?..." if "?" in m[0] else "")
+
+
 def _reason(exc: BaseException) -> str:
     cls = type(exc).__name__
     code = getattr(exc, "status_code", None)
     head = (str(exc).splitlines() or [""])[0]
     head = head.split("body:", 1)[0].split("body=", 1)[0].strip().rstrip(",")
+    head = _URL_SECRETS.sub(_bare_url, head)
     if code is not None:
         return f"{cls}: status {code}"[:REASON_MAX]
     return (f"{cls}: {head}" if head else cls)[:REASON_MAX]

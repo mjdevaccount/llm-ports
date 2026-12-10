@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from llm_ports.ports.outcomes import REASON_MAX, exception_chain, failure_reason
 
 
@@ -51,3 +53,22 @@ def test_with_cause_never_carries_the_cause_body_and_stays_within_the_cap() -> N
 
 def test_with_cause_and_no_cause_is_the_plain_reason() -> None:
     assert failure_reason(KeyError("k"), with_cause=True) == failure_reason(KeyError("k"))
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("for url 'https://h.example/v1?key=SECRET&x=1'", "for url 'https://h.example/v1?...'"),
+        ("GET https://user:SECRET@h.example/v1 failed", "GET https://h.example/v1 failed"),
+        ("postgresql://app:SECRET@db:5432/trade refused", "postgresql://db:5432/trade refused"),
+        (
+            "<https://h.example/a?sig=SECRET> and https://b.example/c",
+            "<https://h.example/a?...> and https://b.example/c",
+        ),
+        ("no url here: 3 of 4 at 15:10", "no url here: 3 of 4 at 15:10"),
+        ("https://h.example/plain/path", "https://h.example/plain/path"),
+    ],
+)
+def test_a_url_loses_its_userinfo_and_its_query_and_keeps_host_and_path(text: str, want: str) -> None:
+    got = failure_reason(RuntimeError(text))
+    assert got == f"RuntimeError: {want}" and "SECRET" not in got

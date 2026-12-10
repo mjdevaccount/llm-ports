@@ -42,6 +42,7 @@ from llm_ports.ports import (
     Tool,
     failure,
 )
+from llm_ports.ports.outcomes import failure_reason
 
 #: Models already warned about in this process for an unknown fit (`llm_call_warning`, once each).
 _UNKNOWN_SEEN: set[str] = set()
@@ -89,7 +90,7 @@ async def _count(
     try:
         got = await counter.count(model, system=system, messages=messages, tools=tools)
     except Exception as exc:  # a counter that broke its never-raise contract is a failed count
-        got = Counted(None, "provider", failure=failure("internal", reason=f"{type(exc).__name__}: {exc}"))
+        got = Counted(None, "provider", failure=failure("internal", reason=failure_reason(exc)))
     if got.failure is not None:
         emit(logging.WARNING, "llm_count_failed", {"role": role, "model": model, "kind": got.failure.kind})
     return got, 1
