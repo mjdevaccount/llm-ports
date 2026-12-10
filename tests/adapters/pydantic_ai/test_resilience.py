@@ -360,3 +360,12 @@ async def test_the_connect_bound_survives_the_per_call_timeout() -> None:
     )
     res = await gen.generate(replace(REQ, deadline=Deadline(total_s=30.0)), _Note)
     assert res.outcome == "ok" and seen == [{"connect": 5.0, "read": 30.0, "write": 30.0, "pool": 30.0}]
+
+
+async def test_5_a_timeout_that_cut_a_backoff_keeps_the_servers_wait_and_status(
+    _backoff_does_not_sleep: list[float],
+) -> None:
+    wire = Wire(_err(429, {"retry-after": "30"}), _ok())
+    res = await _gen(wire, WirePolicy.default()).generate(replace(REQ, deadline=Deadline(total_s=1.0)), _Note)
+    assert res.failure is not None and _backoff_does_not_sleep == [] and len(wire.sent) == 1
+    assert (res.failure.kind, res.failure.status, res.failure.retry_after_s) == ("timeout", 429, 30.0)

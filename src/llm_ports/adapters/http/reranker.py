@@ -54,7 +54,7 @@ from llm_ports.adapters._classify import ERROR_MESSAGE_MAX, WireFacts, classify_
 from llm_ports.adapters._retry import Judged, WireRetry
 from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import Answered, Failure, Reranked, WirePolicy, failure
-from llm_ports.ports.outcomes import REASON_MAX
+from llm_ports.ports.outcomes import REASON_MAX, failure_reason
 
 with extra("http"):
     import httpx
@@ -175,16 +175,17 @@ class HttpReranker:
         try:
             r = await client.post(self.url, json=payload(self.model, query, documents), headers=self._headers)
             body = r.json() if r.status_code == 200 else _error_body(r)
-        except httpx.HTTPError as exc:
-            got = classify_core(exc, WireFacts())
-            assert got is not None  # an exception always classifies
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:  # InvalidURL is not an HTTPError
+            got = classify_core(exc, WireFacts()) or failure("internal", reason=failure_reason(exc))
             return self._failed(replace(got, reason=f"rerank transport: {got.reason}"[:REASON_MAX]), asked), {}
         except ValueError as exc:  # a 200 whose body is not JSON
             return self._failed(failure("invalid_output", reason=f"rerank reply is not JSON: {exc}"), asked), {}
         headers = {k.lower(): v for k, v in r.headers.items()}
         if r.status_code != 200:
-            got = classify_core(None, _facts(r.status_code, headers, body))
-            assert got is not None  # a non-200 status always classifies
+            # a status under 400 that is not 200 (204, an unfollowed redirect) classifies as nothing
+            got = classify_core(None, _facts(r.status_code, headers, body)) or failure(
+                "malformed_response", status=r.status_code
+            )
             return self._failed(replace(got, reason=f"rerank HTTP {r.status_code}"), asked), headers
         return self._scored(body, len(documents)), headers
 
