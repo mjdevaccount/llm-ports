@@ -9,6 +9,12 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- A provider table's `gateway` key is read. `OpenAICompatibleFactory(gateways={"litellm":
+  (litellm_proxy, (litellm_proxy.classify_gateway,))})` names the readers a section may select; a
+  section with `gateway = "litellm"` then gives the generator, chat and embedder the factory builds
+  the proxy's cost and deployment, and the generator and chat its classifier (a 429 for a spent
+  budget is `quota`, not a retried `rate_limited`). The key was parsed and ignored. A value the
+  factory was given no reader for is now `TableInvalid`. ADR-0066.
 - `adapters.claude_agent_sdk` chat: a successful result whose `stop_reason` is `max_tokens` is
   `truncated`, and one whose `stop_reason` is `refusal` is `refused`. Both were `ok` with the cut or
   declined text as the value. The messages made so far are still on the result (ADR-0034).

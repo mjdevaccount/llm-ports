@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from llm_ports import call
+from llm_ports.adapters import litellm_proxy
 from llm_ports.adapters.pydantic_ai import OpenAICompatibleFactory, translate_settings
 from llm_ports.call import roles
 from llm_ports.call.models import ModelInfo, ProviderSpec, TableInvalid
@@ -241,3 +242,61 @@ def _with_count() -> dict[str, Any]:
     raw = tomllib.loads(V2_PATH.read_text(encoding="utf-8"))
     raw["models"]["chat"]["supports"] = [*raw["models"]["chat"]["supports"], "count_tokens", "stream"]
     return raw
+
+
+def _gateway_wire(status: int, body: dict[str, Any], headers: dict[str, str]) -> httpx.MockTransport:
+    return httpx.MockTransport(lambda _req: httpx.Response(status, json=body, headers=headers))
+
+
+def _built(gateway: str | None, transport: httpx.MockTransport) -> Any:
+    spec = ProviderSpec("p", "openai_compatible", "k", None, gateway=gateway)
+    factory = OpenAICompatibleFactory(gateways={"litellm": (litellm_proxy, (litellm_proxy.classify_gateway,))})
+    return factory.build(spec, url="http://gw.test/v1", secret=None, models=(), deps=BuildDeps(transport=transport))
+
+
+async def test_a_table_gateway_reads_the_cost_the_gateway_reported() -> None:
+    wire = _gateway_wire(200, _completion("fine"), {"x-litellm-response-cost": "0.0125"})
+    res = await _built("litellm", wire).generator.generate(GenRequest(model="small-chat", prompt="p"), str)
+    assert res.outcome == "ok" and res.cost is not None
+    assert (res.cost.source, str(res.cost.usd)) == ("gateway", "0.0125")
+    bare = await _built(None, wire).generator.generate(GenRequest(model="small-chat", prompt="p"), str)
+    assert bare.outcome == "ok" and bare.cost is None, "no gateway named: its header is not read"
+
+
+@pytest.mark.parametrize(("gateway", "kind", "sent"), [("litellm", "quota", 1), (None, "rate_limited", 2)])
+async def test_a_table_gateway_names_a_spent_budget_quota_and_does_not_retry_it(
+    gateway: str | None, kind: str, sent: int, _backoff_does_not_sleep: list[float]
+) -> None:
+    calls: list[int] = []
+
+    def handle(_req: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(
+            429,
+            json={
+                "error": {
+                    "message": "Budget has been exceeded! Current cost: 5.0, Max budget: 5.0",
+                    "type": "budget_exceeded",
+                    "code": "400",
+                }
+            },
+        )
+
+    res = await _built(gateway, httpx.MockTransport(handle)).generator.generate(
+        GenRequest(model="small-chat", prompt="p"), str
+    )
+    assert res.failure is not None and res.failure.kind == kind
+    assert (len(calls) == 1) is (gateway is not None)
+
+
+def test_the_factory_refuses_a_gateway_it_cannot_read() -> None:
+    with pytest.raises(TableInvalid) as caught:
+        _built("kong", httpx.MockTransport(lambda _r: httpx.Response(200)))
+    assert caught.value.path == "providers.p.gateway" and "litellm" in str(caught.value)
+
+
+def test_a_factory_given_no_gateways_refuses_a_table_that_names_one() -> None:
+    spec = ProviderSpec("p", "openai_compatible", "k", None, gateway="litellm")
+    with pytest.raises(TableInvalid) as caught:
+        OpenAICompatibleFactory().build(spec, url="http://gw.test/v1", secret=None, models=(), deps=BuildDeps())
+    assert caught.value.path == "providers.p.gateway" and "gateways=" in str(caught.value)
