@@ -6,13 +6,14 @@ through this module, so a rule and a reader can disagree about judgement but nev
 
 A reader of free prose may also license a figure that shows ONE input value again, coarser
 (`rerenders`): rounded to fewer decimals, in thousands, millions or billions, or as a percentage.
-No arithmetic over two values is ever licensed.
+No arithmetic over two values is ever licensed. A clock time is one figure to that reader
+(`15:10:23` for an input's `15:10:23.717755`, `9:30` for its `09:30`).
 
 Invariants:
     - Pure: no I/O.
     - Digit runs compare by value (`canon`), never by string.
 
-Rationale: ADR-0003, ADR-0027.
+Rationale: ADR-0003, ADR-0027, ADR-0063.
 """
 
 from __future__ import annotations
@@ -404,6 +405,35 @@ def _small_shown(text: str) -> tuple[set[int], set[int]]:
     return as_digits, as_words
 
 
+#: A clock time: `9:30`, `15:10:23`, `15:10:23.717755`. Minutes and seconds are two digits, so a
+#: ratio (`3:1`) is none; a run that continues past it (`15:10.5`, `1:15:10:23`) is none either.
+_CLOCK = re.compile(r"(?<![\d:.,])(\d{1,2}):([0-5]\d)(?::([0-5]\d)(?:\.(\d+))?)?(?![\d:]|[.,]\d)")
+
+
+def _clock_key(m: re.Match[str]) -> tuple[str, ...]:
+    """Return a clock as its time reads: the hour by value ("09" is "9"), then each finer part written."""
+    hour, minute, second, fraction = m.groups()
+    key: tuple[str, ...] = (str(int(hour)), minute)
+    if second is not None:
+        key += (second,)
+    if fraction is not None and fraction.strip("0"):
+        key += (fraction.rstrip("0"),)
+    return key
+
+
+def _clocks(text: str) -> set[tuple[str, ...]]:
+    """Return every time `text` shows on a clock, and that time cut to the second and to the minute.
+
+    Pure. A reply that shows an input's clock no finer than the input printed it shows that one
+    time: "15:10:23" and "15:10" for "15:10:23.717755". Cut, never rounded: a clock reads down.
+    """
+    out: set[tuple[str, ...]] = set()
+    for m in _CLOCK.finditer(text):
+        key = _clock_key(m)
+        out.update(key[:n] for n in range(2, len(key) + 1))
+    return out
+
+
 def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = False) -> list[str]:
     """Return every figure in `text` that no input licensed.
 
@@ -427,13 +457,16 @@ def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = 
             a unit, a percent or a scale is never read the other way. And license a run glued to
             one scale letter when an input writes that run with the same letter in parentheses
             ("401k" for an input's "401(k)"): a name with its parentheses dropped, not a magnitude.
+            And license a clock time an input shows on a clock, as printed or cut to the second
+            or the minute, its hour with or without a leading zero ("15:10:23" for an input's
+            "15:10:23.717755", "9:30" for its "09:30"): one time, not three figures.
             Off by default: a belt over values code printed compares them as printed.
 
     Returns:
         The unlicensed figures in order of appearance, digit runs first, repeats kept. Empty when
         every number is licensed.
 
-    Rationale: ADR-0003, ADR-0027, ADR-0038, ADR-0058, ADR-0062.
+    Rationale: ADR-0003, ADR-0027, ADR-0038, ADR-0058, ADR-0062, ADR-0063.
     """
     body = text or ""
     ok = (words_ok or "").lower()
@@ -446,8 +479,12 @@ def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = 
     scaled = _scaled(words_ok or "") if rerender else {}
     as_digits, as_words = _small_shown(words_ok or "") if rerender else (set(), set())
     names = _lettered(words_ok or "") if rerender else set()
+    clocks = _clocks(words_ok or "") if rerender else set()
+    timed = [c.span() for c in _CLOCK.finditer(body) if _clock_key(c) in clocks] if clocks else []
     for m in NUM.finditer(body):
         run, end = m.group(), m.end()
+        if _inside(timed, m.start()):
+            continue  # a part of a time an input shows on a clock: "23" in "15:10:23"
         after = body[end : end + _AFTER]
         used = _marker_used(run, after, values) if rerender else None
         if used:
