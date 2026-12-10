@@ -353,9 +353,10 @@ _SMALL_RUN = re.compile(r"[1-9]\d?")
 #: What may not sit directly before a bare figure: a sign, a currency, or a run it continues.
 _NOT_BEFORE = "_-+\u2212$\u20ac\u00a3\u00a5.:/,#"
 #: What may not follow a bare figure: a glued letter or digit, a percent, a clock or a fraction, a
-#: decimal, a hyphen or a sign, a number or percent word, or a spaced single letter (a unit).
+#: decimal, a hyphen or a sign, a number or percent word, a spaced single letter (a unit), or an
+#: opening parenthesis glued to it (the "(k)" of a name).
 _NOT_AFTER = re.compile(
-    r"\w|[%:/]|[.,]\d"
+    r"\w|[%:/(]|[.,]\d"
     "|\\s*(?:[-\u2212%]|(?i:pct|" + NUMBER_WORDS.pattern.removeprefix(r"\b(?:").removesuffix(r")\b") + r")(?![A-Za-z]))"
     r"|\s(?!a(?![A-Za-z]))[A-Za-z](?![A-Za-z])"
 )
@@ -366,13 +367,30 @@ def _bare(text: str, start: int, end: int) -> bool:
 
     Pure. A figure is bare when the character before it is none of `_NOT_BEFORE` and no letter or
     digit, and `_NOT_AFTER` does not match where it ends. "2 rooms", "(2)" and "2." are bare;
-    "2%", "2 percent", "-2", "$2", "Q2", a scale letter after it, "2 M", "2-day", "14:02", "two hundred" and
-    "twenty-two" are not.
+    "2%", "2 percent", "-2", "$2", "Q2", a scale letter after it, "2 M", "2-day", "14:02", "2(k)",
+    "two hundred" and "twenty-two" are not.
     """
     before = text[start - 1] if start else ""
     if before and (before.isalnum() or before in _NOT_BEFORE):
         return False
     return _NOT_AFTER.match(text, end) is None
+
+
+#: One letter in parentheses, glued to a run: the "(k)" of a name an input writes ("a 401(k) plan").
+_LETTER_NAME = re.compile(r"\(([A-Za-z])\)")
+
+
+def _lettered(text: str) -> set[tuple[str, str]]:
+    """Return `(canon(run), letter)` for each run `text` writes with one letter in parentheses after it.
+
+    Pure. The letter is lower-cased: "401(k)" and "401(K)" are one name. Read by `loose` to license
+    the same name with its parentheses dropped ("401k"), which reads otherwise as a run at a scale.
+    """
+    return {
+        (canon(m.group()), n.group(1).lower())
+        for m in NUM.finditer(text)
+        if (n := _LETTER_NAME.match(text, m.end())) is not None
+    }
 
 
 def _small_shown(text: str) -> tuple[set[int], set[int]]:
@@ -406,14 +424,16 @@ def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = 
             word for digits or digits for a word ("two" for an input's bare "2", "12" for its bare
             "twelve"; `SMALL_WORDS`): for free prose over raw inputs, where a model rounds and
             spells what it reads. Bare means alone on both sides (`_bare`): a figure with a sign,
-            a unit, a percent or a scale is never read the other way. Off by default: a belt over
-            values code printed compares them as printed.
+            a unit, a percent or a scale is never read the other way. And license a run glued to
+            one scale letter when an input writes that run with the same letter in parentheses
+            ("401k" for an input's "401(k)"): a name with its parentheses dropped, not a magnitude.
+            Off by default: a belt over values code printed compares them as printed.
 
     Returns:
         The unlicensed figures in order of appearance, digit runs first, repeats kept. Empty when
         every number is licensed.
 
-    Rationale: ADR-0003, ADR-0027, ADR-0038, ADR-0058.
+    Rationale: ADR-0003, ADR-0027, ADR-0038, ADR-0058, ADR-0062.
     """
     body = text or ""
     ok = (words_ok or "").lower()
@@ -425,6 +445,7 @@ def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = 
     values = _values(allowed) if rerender else []
     scaled = _scaled(words_ok or "") if rerender else {}
     as_digits, as_words = _small_shown(words_ok or "") if rerender else (set(), set())
+    names = _lettered(words_ok or "") if rerender else set()
     for m in NUM.finditer(body):
         run, end = m.group(), m.end()
         after = body[end : end + _AFTER]
@@ -445,6 +466,9 @@ def loose(text: str, allowed: set[str], words_ok: str = "", *, rerender: bool = 
             continue
         if scale is None:
             continue
+        letter = scale.group(1)
+        if letter is not None and len(letter) == 1 and (canon(run), letter.lower()) in names:
+            continue  # an input writes this name with the letter in parentheses: "401k" for "401(k)"
         # The run is licensed as it stands: an input shows it, or it rounds one. The scale after it
         # is a second claim ("20M" beside a date's 20) that no input licensed. A word the scan
         # below reads is named there; a letter, a word glued to the run ("20million") or one the
