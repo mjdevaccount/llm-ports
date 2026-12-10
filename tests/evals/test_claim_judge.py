@@ -174,10 +174,29 @@ class TestGrade:
         reply = json.dumps({"a": "x1", "b": "x2", "c": "x3"})
         r = await cj.grade(reply, "nothing", judge=judge, policy=policy, cap=1)
         assert [a.path for a in judge.asked] == ["b"]
-        assert {v.path: v.outcome for v in r.verdicts} == {"a": "skipped", "b": "judged", "c": "skipped"}
+        assert {v.path: v.outcome for v in r.verdicts} == {"a": "skipped", "b": "judged", "c": "could_not_run"}
+        assert r.label == "unjudgeable"  # c is material and nobody ruled it (ADR-0064)
         judge2 = ScriptedJudge(lambda a: {"label": "derived", "fact_ids": ["F1"]})
         await cj.grade(reply, "nothing", judge=judge2, policy=policy, judge_immaterial=True)
         assert [a.path for a in judge2.asked] == ["b", "c", "a"]
+
+    async def test_a_material_claim_past_the_cap_never_passes_the_case(self) -> None:
+        """ADR-0064: an invention in the claim after the cap is not judged, so the case is not passed."""
+        policy = cj.Policy(kind_of=lambda _l: "free", material_of=lambda lf: lf.path != "z")
+        reply = json.dumps({"a": "x1", "b": "x2", "z": "x3"})
+        ok = {"label": "derived", "fact_ids": ["F1"]}
+        within = await cj.grade(reply, "nothing", judge=ScriptedJudge(lambda a: ok), policy=policy, cap=2)
+        assert within.label == "pass"  # every material claim was asked
+        past = await cj.grade(reply, "nothing", judge=ScriptedJudge(lambda a: ok), policy=policy, cap=1)
+        assert past.label == "unjudgeable"
+        assert [(v.path, v.outcome, v.reason) for v in past.verdicts if v.outcome == "could_not_run"] == [
+            ("b", "could_not_run", "past the cap of 1 claims")
+        ]
+        bad = ScriptedJudge(lambda a: {"label": "not_in_input"})
+        assert (await cj.grade(reply, "nothing", judge=bad, policy=policy, cap=1)).label == "fail"  # a fail outranks
+        asked = ScriptedJudge(lambda a: ok)
+        loose = await cj.grade(reply, "nothing", judge=asked, policy=policy, judge_immaterial=True, cap=2)
+        assert loose.label == "pass" and [v.outcome for v in loose.verdicts if v.path == "z"] == ["skipped"]
 
     async def test_the_consumers_pre_rules_first_or_adds_its_hints(self) -> None:
         def pre(leaf: d.Leaf, _kind: d.Kind) -> d.Prematch | None:
