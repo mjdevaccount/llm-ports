@@ -33,6 +33,7 @@ from typing import Any
 
 from llm_ports._extras import extra
 from llm_ports._headers import HEADER_VALUE_RULE, header_value_ok
+from llm_ports.adapters._classify import Classifier
 from llm_ports.call.models import ModelInfo, ProviderSpec, TableInvalid, translate_settings
 from llm_ports.call.providers import BuildDeps, Built
 from llm_ports.observability import EventHook, guarded_events
@@ -40,6 +41,7 @@ from llm_ports.ports import (
     Chat,
     ChatRequest,
     Embedder,
+    GatewayReader,
     Generated,
     Generator,
     GenRequest,
@@ -159,6 +161,11 @@ def count_url(base_url: str) -> str:
     return f"{root}/utils/token_counter"
 
 
+#: What a `gateway` value of the table selects: the reader of the gateway's response headers (its
+#: cost, the deployment that served an alias) and the classifiers that know its refusals.
+Gateway = tuple[GatewayReader, Sequence[Classifier]]
+
+
 class OpenAICompatibleFactory:
     """The `openai_compatible` provider kind.
 
@@ -166,6 +173,11 @@ class OpenAICompatibleFactory:
         gated: Exception types the generator classifies as `gated` (a refusal raised by the
             caller's transport).
         probe_deadline_s: The probe's deadline, in seconds.
+        gateways: The gateways a provider section may name in its `gateway` key, by that value:
+            each a reader and its classifiers, e.g. `{"litellm": (litellm_proxy,
+            (litellm_proxy.classify_gateway,))}` with the module `adapters.litellm_proxy`. The
+            caller passes them: an adapter imports no other adapter. A section naming a value
+            that is not here is refused (ADR-0066).
 
     Attributes:
         kind: `openai_compatible`.
@@ -173,9 +185,25 @@ class OpenAICompatibleFactory:
 
     kind: str = "openai_compatible"
 
-    def __init__(self, *, gated: tuple[type[BaseException], ...] = (), probe_deadline_s: float = 5.0) -> None:
+    def __init__(
+        self,
+        *,
+        gated: tuple[type[BaseException], ...] = (),
+        probe_deadline_s: float = 5.0,
+        gateways: Mapping[str, Gateway] | None = None,
+    ) -> None:
         self._gated = gated
+        self._gateways = dict(gateways or {})
         self._probe_deadline_s = probe_deadline_s
+
+    def _gateway(self, spec: ProviderSpec) -> tuple[GatewayReader | None, tuple[Classifier, ...]]:
+        if spec.gateway is None:
+            return None, ()
+        if spec.gateway not in self._gateways:
+            known = sorted(self._gateways) or "none: pass gateways= to the factory"
+            raise TableInvalid(f"providers.{spec.name}.gateway", f"gateway {spec.gateway!r} has no reader ({known})")
+        reader, classifiers = self._gateways[spec.gateway]
+        return reader, tuple(classifiers)
 
     def build(
         self, spec: ProviderSpec, *, url: str | None, secret: str | None, models: Sequence[ModelInfo], deps: BuildDeps
@@ -183,8 +211,8 @@ class OpenAICompatibleFactory:
         """Build the provider's `Generator`, `Embedder` source and `Probe`.
 
         Raises:
-            TableInvalid: The provider names no `base_url`, or sets an option this kind does not
-                take.
+            TableInvalid: The provider names no `base_url`, sets an option this kind does not
+                take, or names a `gateway` the factory was given no reader for.
         """
         path = f"providers.{spec.name}"
         if spec.options:
@@ -193,6 +221,7 @@ class OpenAICompatibleFactory:
             raise TableInvalid(f"{path}.base_url", "openai_compatible needs a base_url key")
         if secret is not None and not header_value_ok(secret):
             raise TableInvalid(f"{path}.secret", f"secret {spec.secret!r} {HEADER_VALUE_RULE}")
+        gateway, classifiers = self._gateway(spec)
         transport = deps.transport
         model_for = openai_compatible(url, secret, transport=transport)
         generator = _TableGenerator(
@@ -200,6 +229,8 @@ class OpenAICompatibleFactory:
                 model_for=model_for,
                 gated=self._gated,
                 pricer=deps.pricer,
+                gateway=gateway,
+                extra=classifiers,
                 on_event=deps.on_event,
                 policy=deps.policy,
                 limiter=deps.limiter,
@@ -216,6 +247,7 @@ class OpenAICompatibleFactory:
                 stamp=model_id,
                 gated=self._gated,
                 pricer=deps.pricer,
+                gateway=gateway,
                 on_event=deps.on_event,
                 policy=deps.policy,
             )
@@ -231,6 +263,8 @@ class OpenAICompatibleFactory:
                 model_for=model_for,
                 gated=self._gated,
                 pricer=deps.pricer,
+                gateway=gateway,
+                extra=classifiers,
                 on_event=deps.on_event,
                 policy=deps.policy,
                 limiter=deps.limiter,
