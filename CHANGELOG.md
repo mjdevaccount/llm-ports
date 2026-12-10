@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- `numbers.loose(rerender=True)` reads a clock time as one figure. A reply's clock is licensed by an
+  input's clock of the same time, as printed or cut to the second or the minute, and with or
+  without the hour's leading zero: "15:10:23" and "15:10" for an input's `15:10:23.717755`, "9:30"
+  for its `09:30`. A clock no input shows is read run by run as before, so nothing licensed is now
+  refused, and a seconds field on its own ("23 contracts") is still named. ADR-0063.
+
 ## [2.4.0] - 2026-12-10
 
 ### Changed

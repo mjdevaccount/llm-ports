@@ -307,9 +307,10 @@ def numbers_from_inputs(prompt: str, value: Any, _role: Role) -> CallScore:
     text licenses a spelled word, and '%' licenses 'percent'. A reply is free prose over raw
     inputs, so a figure that re-renders one prompt value (`numbers.rerenders`: "0.59" for 0.5918,
     "19.8M" for 19813893, "75%" for 0.7486) is licensed; a whole number with no percent sign or
-    scale after it is not. Passes only at zero.
+    scale after it is not. A clock time is one figure: "15:10:23" for a prompt's
+    `15:10:23.717755` shows that time and invents no `23`. Passes only at zero.
 
-    Rationale: ADR-0003, ADR-0027.
+    Rationale: ADR-0003, ADR-0027, ADR-0063.
     """
     have = digits(prompt)
     hits = sorted({n for s in prose(value) for n in loose(s, have, prompt, rerender=True)})

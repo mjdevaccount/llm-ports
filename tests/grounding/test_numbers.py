@@ -397,3 +397,58 @@ class TestSmallWholeNumbersEitherWay:
         assert numbers.SMALL_WORDS["two"] == 2 and numbers.SMALL_WORDS["twenty"] == 20
         assert len(numbers.SMALL_WORDS) == 19
         assert all(numbers.NUMBER_WORDS.fullmatch(w) for w in numbers.SMALL_WORDS)
+
+
+class TestAClockIsOneFigure:
+    """ADR-0063: a reply's clock is licensed by an input's clock of the same time, and by nothing else."""
+
+    @staticmethod
+    def prose(reply: str, inputs: str) -> list[str]:
+        return numbers.loose(reply, numbers.digits(inputs), inputs, rerender=True)
+
+    @pytest.mark.parametrize(
+        ("reply", "inputs"),
+        [
+            ("flagged at 15:10:23", '{"ts": "2026-11-29 15:10:23.717755+00:00"}'),
+            ("flagged at 15:10", "seen 2026-11-29T15:10:23.717755"),
+            ("flagged at 15:10:23.717755.", "seen 15:10:23.717755"),
+            ("the open, 9:30", "open 09:30 ET"),
+            ("the open, 09:30:00", "open 9:30:00"),
+            ("at 15:10:23.000", "at 15:10:23"),
+            ("(15:10:23)", "at 15:10:23.5"),
+        ],
+    )
+    def test_a_clock_an_input_shows_is_licensed(self, reply: str, inputs: str) -> None:
+        assert self.prose(reply, inputs) == []
+
+    @pytest.mark.parametrize(
+        ("reply", "inputs", "named"),
+        [
+            ("at 15:10:24", "at 15:10:23.717755", ["24"]),  # a clock reads down, never up
+            ("at 15:11", "at 15:10:23", ["11"]),  # another minute
+            ("at 15:10:23", "at 15:10", ["23"]),  # finer than the input printed
+            ("at 15:10:23.71", "at 15:10:23.717755", ["23.71"]),  # a cut fraction is no clock
+            ("23 contracts", "at 15:10:23.717755", ["23"]),  # a seconds field alone is a figure
+            ("9 contracts", "open 09:30", ["9"]),  # and so is an hour: an integer keeps its zeros
+            ("odds of 3:1", "at 03:10", ["3", "1"]),  # a ratio is no clock
+            ("at 15:10.5", "at 15:10", ["10.5"]),  # a run that continues past the minute
+            ("at 15:10:23,5", "at 15:10:23", ["235"]),  # or past the second
+            ("3:45 PM", "at 15:45", ["3"]),  # a twelve-hour reading is no re-rendering
+        ],
+    )
+    def test_any_other_clock_is_read_run_by_run(self, reply: str, inputs: str, named: list[str]) -> None:
+        assert self.prose(reply, inputs) == named
+
+    def test_a_clock_beside_the_same_loose_runs_still_passes(self) -> None:
+        assert self.prose("at 15:10", "15 fills, 10 misses") == []
+
+    def test_a_belt_reads_a_clock_run_by_run(self) -> None:
+        """Without `rerender` (a belt over printed values) a clock is its runs, compared as written."""
+        assert numbers.loose("at 15:10:23", numbers.digits("at 15:10:23.717755"), "at 15:10:23.717755") == ["23"]
+
+    def test_the_grader_reads_a_copied_clock_as_the_input(self) -> None:
+        from llm_ports.call.graders import numbers_from_inputs
+
+        prompt = '{"fired_at": "2026-11-29 15:10:23.717755", "spot": 594.25}'
+        assert numbers_from_inputs(prompt, {"note": "fired at 15:10:23 with spot 594.25"}, None).passed  # type: ignore[arg-type]
+        assert not numbers_from_inputs(prompt, {"note": "fired at 15:10:24"}, None).passed  # type: ignore[arg-type]

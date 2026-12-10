@@ -85,6 +85,55 @@ class Figure:
         return self.run + self.after.text
 
 
+#: A part of a clock: the law reads no marker after it, and it is never a bare figure.
+_IN_CLOCK = After(":")
+
+
+@dataclass(frozen=True)
+class Clock:
+    """A time on a clock, by its parts as written: `15:10:23.717755` is `("15", "10", "23", "717755")`."""
+
+    hour: str
+    minute: str
+    second: str = ""
+    fraction: str = ""
+
+    def __str__(self) -> str:
+        tail = (":" + self.second if self.second else "") + ("." + self.fraction if self.fraction else "")
+        return f"{self.hour}:{self.minute}{tail}"
+
+    def figures(self) -> list[Figure]:
+        """The clock read run by run, as the law reads one no input shows."""
+        last = self.second + ("." + self.fraction if self.fraction else "")
+        return [Figure(run, _IN_CLOCK) for run in (self.hour, self.minute, last) if run]
+
+    def cuts(self) -> set[tuple[str, ...]]:
+        """The time, and the time cut to the second and to the minute. The hour reads by value."""
+        whole = (str(int(self.hour)), self.minute, *([self.second] if self.second else []))
+        whole += (self.fraction.rstrip("0"),) if self.fraction.strip("0") else ()
+        return {whole[:n] for n in range(2, len(whole) + 1)}
+
+    def time(self) -> tuple[str, ...]:
+        return max(self.cuts(), key=len)
+
+
+Shown = Figure | Clock
+
+
+def flat(figures: Sequence[Shown]) -> list[Figure]:
+    """Every clock unfolded to its runs: what the inputs print, run by run."""
+    return [f for item in figures for f in (item.figures() if isinstance(item, Clock) else [item])]
+
+
+def unfold(reply: Sequence[Shown], prompt: Sequence[Shown]) -> tuple[list[Figure], int]:
+    """8. A clock is one figure (ADR-0063): the reply's clock is licensed when a prompt clock shows
+    that time, as printed or cut to the second or the minute. Return the figures still to judge,
+    a clock no input shows unfolded to its runs, and how many clocks were licensed whole."""
+    shown: set[tuple[str, ...]] = set().union(*(p.cuts() for p in prompt if isinstance(p, Clock)))
+    licensed = [r for r in reply if isinstance(r, Clock) and r.time() in shown]
+    return flat([r for r in reply if r not in licensed]), len(licensed)
+
+
 def fig(run: str, after: str = "") -> Figure:
     return Figure(run, _BY_TEXT[after])
 
@@ -93,7 +142,7 @@ def word(text: str) -> Figure:
     return Figure("", After(" " + text, word=text))
 
 
-def render(figures: Sequence[Figure]) -> str:
+def render(figures: Sequence[Shown]) -> str:
     return " ; ".join(map(str, figures))
 
 
@@ -119,8 +168,14 @@ def _written(run: str) -> str:
     return n.rstrip("0").rstrip(".") if n.count(".") == 1 else n
 
 
-def judged(reply: Sequence[Figure], prompt: Sequence[Figure]) -> list[tuple[str, str, str]]:
-    """Return `(name, word, clause)` for each figure of `reply`: see `_figure`."""
+def judged(reply: Sequence[Shown], prompt: Sequence[Shown]) -> list[tuple[str, str, str]]:
+    """Return `(name, word, clause)` for each figure of `reply`: see `_figure`. A clock an input
+    shows is one figure, listed last; any other clock is judged run by run."""
+    figures, clocks = unfold(reply, prompt)
+    return _judged(figures, flat(prompt)) + [("", "", "a clock")] * clocks
+
+
+def _judged(reply: Sequence[Figure], prompt: Sequence[Figure]) -> list[tuple[str, str, str]]:
     printed = {_written(p.run) for p in prompt if p.run}
     values = [v for p in prompt if p.run and (v := _number(p.run)) is not None]
     at_scale = [(p.after.exp, v) for p in prompt if p.after.kind == "scale" and (v := _number(p.run)) is not None]
@@ -128,14 +183,18 @@ def judged(reply: Sequence[Figure], prompt: Sequence[Figure]) -> list[tuple[str,
     return [_figure(f, printed, values, at_scale, lettered) if f.run else ("", f.after.word, "a word") for f in reply]
 
 
-def law(reply: Sequence[Figure], prompt: Sequence[Figure]) -> list[str]:
+def law(reply: Sequence[Shown], prompt: Sequence[Shown]) -> list[str]:
     """Return what the law names in `reply`: unlicensed runs in order, then unlicensed words."""
+    return _law(unfold(reply, prompt)[0], flat(prompt))
+
+
+def _law(reply: Sequence[Figure], prompt: Sequence[Figure]) -> list[str]:
     text = render(prompt).lower() + ("\npercent" if "%" in render(prompt) else "")
     runs: list[str] = []
     words: list[str] = []
     as_digits = {int(p.run) for p in prompt if _small(p) and not p.after.text.strip()}
     as_words = {SMALL[p.after.word] for p in prompt if not p.run and p.after.word in SMALL}
-    for f, (run, spoken, _) in zip(reply, judged(reply, prompt), strict=True):
+    for f, (run, spoken, _) in zip(reply, _judged(reply, prompt), strict=True):
         if run and _small(f) and not f.after.text.strip() and int(f.run) in as_words:
             run = ""  # ADR-0058: a bare small number the prompt spelled
         if spoken and not f.run and SMALL.get(spoken) in as_digits:
@@ -215,16 +274,17 @@ def _figure(
 REACHED = ["no number, printed", "no number, named", "stands, printed", "stands, rounded", "named"]
 REACHED += ["a percentage", "a scale, of an input", "a scale, as an input shows it"]
 REACHED += ["a scale refused, printed", "a scale refused, rounded", "a word", "a scale, the input's name"]
+REACHED += ["a clock"]
 
 
-def fast(reply: Sequence[Figure], prompt: Sequence[Figure]) -> list[str]:
+def fast(reply: Sequence[Shown], prompt: Sequence[Shown]) -> list[str]:
     """The reader under test, fed as `call.graders.numbers_from_inputs` feeds it."""
     inputs = render(prompt)
     return numbers.loose(render(reply), numbers.digits(inputs), inputs, rerender=True)
 
 
 #: The ADR's sentences, one row each way a clause cuts: (clause, prompt, reply, what is named).
-CLAUSES: list[tuple[str, list[Figure], list[Figure], list[str]]] = [
+CLAUSES: list[tuple[str, list[Shown], list[Shown], list[str]]] = [
     ("1 an equal run", [fig("15")], [fig("15", "-minute")], []),
     ("1 a whole number is never a rounding", [fig("14.878")], [fig("15", "-minute")], ["15"]),
     ("1 rounding to the decimals written", [fig("0.5918")], [fig("0.59", " R")], []),
@@ -284,6 +344,25 @@ CLAUSES: list[tuple[str, list[Figure], list[Figure], list[str]]] = [
     ("7 the name's own run only", [fig("401", "(k)")], [fig("402", "k")], ["402"]),
     ("7 a lettered name is no bare number", [fig("5", "(k)")], [word("five")], ["five"]),
     ("7 nor is a number word a name", [fig("401", "(k)")], [fig("401", " thousand")], ["thousand"]),
+    ("8 a clock as printed", [Clock("15", "10", "23", "717755")], [Clock("15", "10", "23", "717755")], []),
+    ("8 a clock cut to the second", [Clock("15", "10", "23", "717755")], [Clock("15", "10", "23")], []),
+    ("8 a clock cut to the minute", [Clock("15", "10", "23", "717755")], [Clock("15", "10")], []),
+    ("8 the hour reads by value", [Clock("09", "30")], [Clock("9", "30")], []),
+    ("8 the hour reads by value, padded", [Clock("9", "30")], [Clock("09", "30")], []),
+    ("8 zeros past the second are no finer", [Clock("15", "10", "23")], [Clock("15", "10", "23", "000")], []),
+    ("8 a clock reads down, never up", [Clock("15", "10", "23", "717755")], [Clock("15", "10", "24")], ["24"]),
+    (
+        "8 a cut fraction is a rounding or nothing",
+        [Clock("15", "10", "23", "717755")],
+        [Clock("15", "10", "23", "71")],
+        ["23.71"],
+    ),
+    ("8 no finer than the input", [Clock("15", "10")], [Clock("15", "10", "23")], ["23"]),
+    ("8 another minute is another time", [Clock("09", "30")], [Clock("9", "45")], ["9", "45"]),
+    ("8 a seconds field alone is no figure", [Clock("15", "10", "23", "717755")], [fig("23", " R")], ["23"]),
+    ("8 an hour alone keeps its zero", [Clock("09", "30")], [fig("9", " R")], ["9"]),
+    ("8 a clock is no bare number", [Clock("09", "05")], [word("five")], ["five"]),
+    ("8 a clock beside the same runs", [fig("15"), fig("10")], [Clock("15", "10")], []),
 ]
 
 
@@ -314,6 +393,19 @@ _PROMPTS = st.builds(
     # A lettered name ("401(k)") beside them, in about half the prompts.
     st.lists(st.builds(Figure, st.sampled_from(["401", "403", "5", "2026"]), st.sampled_from(_NAMES)), max_size=1),
 )
+#: Clocks a prompt prints, to the minute, the second and finer; the hour padded or not.
+_CLOCKS = st.builds(
+    Clock,
+    st.sampled_from(["9", "09", "15", "0", "23"]),
+    st.sampled_from(["00", "05", "10", "30", "59"]),
+    st.sampled_from(["", "00", "07", "23"]),
+).flatmap(
+    lambda c: st.sampled_from(["", "5", "50", "717755"] if c.second else [""]).map(
+        lambda f: Clock(c.hour, c.minute, c.second, f)
+    )
+)
+# A clock beside the figures, in about half the prompts.
+_PROMPTS = st.builds(lambda figures, clocks: [*figures, *clocks], _PROMPTS, st.lists(_CLOCKS, max_size=1))
 
 
 #: Runs with two points: a version, a date. No number, so licensed only as printed.
@@ -322,13 +414,15 @@ _HOW = ["made", "kept", "kept", "rounded", "rounded", "rounded", "scaled", "scal
 
 
 @st.composite
-def _replies(draw: st.DrawFn, prompt: Sequence[Figure]) -> list[Figure]:
+def _replies(draw: st.DrawFn, shown: Sequence[Shown]) -> list[Shown]:
     """Figures a model could have made FROM the prompt: one run kept under another marker, one
     value rounded, one value shown at a scale, one value moved and nudged, a sum, a lettered name
-    with its parentheses dropped."""
+    with its parentheses dropped, a clock cut short, unpadded or moved."""
+    clocks = [p for p in shown if isinstance(p, Clock)]
+    prompt = [p for p in shown if isinstance(p, Figure)]
     sources = [p for p in prompt if p.run and p.after not in _NAMES] or [fig("7")]
     values = [v for p in sources if (v := _number(p.run)) is not None] or [Decimal(7)]
-    out = []
+    out: list[Shown] = []
     for _ in range(draw(st.integers(1, 4))):
         how = draw(st.sampled_from(_HOW))
         if how == "word":
@@ -370,6 +464,20 @@ def _replies(draw: st.DrawFn, prompt: Sequence[Figure]) -> list[Figure]:
         source = draw(st.sampled_from(names))
         letter = source.after.text[1]
         out.append(Figure(source.run, _BY_TEXT[draw(st.sampled_from([letter.lower(), letter.upper(), "M"]))]))
+    if clocks and draw(st.booleans()):  # the prompt's clock as printed, cut, unpadded, or moved a step
+        c = draw(st.sampled_from(clocks))
+        hour = draw(st.sampled_from([c.hour, str(int(c.hour)), c.hour.zfill(2)]))
+        how = draw(st.sampled_from(["whole", "second", "minute", "minute", "moved", "finer"]))
+        if how == "whole":
+            out.append(Clock(hour, c.minute, c.second, c.fraction))
+        elif how == "second":
+            out.append(Clock(hour, c.minute, c.second))
+        elif how == "minute":
+            out.append(Clock(hour, c.minute))
+        elif how == "moved":
+            out.append(Clock(hour, draw(st.sampled_from(["00", "31", "45"])), c.second))
+        else:
+            out.append(Clock(hour, c.minute, c.second or "41", draw(st.sampled_from(["", "5", "7"]))))
     return out
 
 
@@ -424,7 +532,7 @@ def test_a_bare_whole_number_is_licensed_only_by_an_input_that_printed_it(
     data: st.DataObject, prompt: list[Figure]
 ) -> None:
     n = data.draw(st.integers(0, 10**6).map(str))
-    printed = {_written(p.run) for p in prompt if p.run}
+    printed = {_written(p.run) for p in flat(prompt) if p.run}
     assert (fast([fig(n, " R")], prompt) == []) is (n in printed)
 
 
@@ -434,4 +542,5 @@ def test_the_belt_reading_is_exact_and_reads_no_marker(data: st.DataObject, prom
     reply, inputs = data.draw(_replies(prompt)), render(prompt)
     printed = numbers.digits(inputs)
     named = numbers.loose(render(reply), printed, inputs)
-    assert [n for n in named if n[0].isdigit()] == [c for f in reply if f.run and (c := _written(f.run)) not in printed]
+    runs = [c for f in flat(reply) if f.run and (c := _written(f.run)) not in printed]
+    assert [n for n in named if n[0].isdigit()] == runs  # a belt reads a clock run by run
