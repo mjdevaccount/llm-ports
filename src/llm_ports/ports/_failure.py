@@ -43,8 +43,8 @@ FailureKind = Literal[
 ]
 
 #: Where a transport or deadline failure happened: httpx's four phases, the first streamed event,
-#: or a bound over the whole call.
-Phase = Literal["pool", "connect", "write", "read", "first_event", "total"]
+#: the bound on one wire request, or the bound over the whole call.
+Phase = Literal["pool", "connect", "write", "read", "first_event", "attempt", "total"]
 
 #: The outcome each kind sits under.
 OUTCOME_FOR: Mapping[FailureKind, Outcome] = {

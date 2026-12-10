@@ -45,6 +45,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import tomllib
 import warnings
 from collections.abc import Callable, Mapping
@@ -90,7 +91,7 @@ from llm_ports.call.models import (
     parse_providers,
 )
 from llm_ports.observability import log_events
-from llm_ports.ports import WirePolicy
+from llm_ports.ports import Deadline, WirePolicy
 
 #: The table versions `load_tiers` reads.
 SCHEMA_VERSIONS: tuple[int, ...] = (1, 2)
@@ -115,6 +116,13 @@ class Tier:
         fallback_on: The failure kinds that move a call to the next fallback tier.
         table_fingerprint: The fingerprint of the table the tier was loaded from; None for a tier
             built by hand. Not compared.
+        attempt_timeout_s: The bound on one wire request (its `attempt_timeout` rung), in seconds;
+            None bounds a request by the call's deadline only. A request that runs past it is a
+            retried `timeout` with `phase="attempt"`, so a hung first request leaves the rest
+            of the deadline to a retry or a fallback tier. ADR-0068.
+        first_event_timeout_s: The bound on the wait for a streamed reply's first event (its
+            `first_event_timeout` rung), in seconds; None for none. `call.generate` streams a
+            role internally when one is set. ADR-0068.
     """
 
     name: str
@@ -126,6 +134,11 @@ class Tier:
     fallback: tuple[str, ...] = ()
     fallback_on: frozenset[str] = DEFAULT_FALLBACK_ON
     table_fingerprint: str | None = field(default=None, compare=False)
+    attempt_timeout_s: float | None = None
+    first_event_timeout_s: float | None = None
+
+    def __post_init__(self) -> None:
+        _bounds(f"tier {self.name!r}", self.attempt_timeout_s, self.first_event_timeout_s)
 
     @property
     def wire_policy(self) -> WirePolicy | None:
@@ -136,6 +149,13 @@ class Tier:
                 a table at load, so only a hand-built tier can raise here).
         """
         return None if self.policy is None else WirePolicy.from_mapping(_mapping(self.policy))
+
+
+def _bounds(owner: str, attempt_s: float | None, first_event_s: float | None) -> None:
+    """Refuse an inner bound that is not a positive finite number of seconds."""
+    for key, v in (("attempt_timeout_s", attempt_s), ("first_event_timeout_s", first_event_s)):
+        if v is not None and (isinstance(v, bool) or not math.isfinite(v) or v <= 0):
+            raise ValueError(f"{owner}: {key} must be a positive finite number of seconds, not {v!r}")
 
 
 def _mapping(value: object) -> Mapping[str, Any]:
@@ -189,6 +209,13 @@ class TierTable:
                     "policy": t.policy,
                     "fallback": t.fallback,
                     "fallback_on": t.fallback_on if t.info is not None else None,
+                    # present only when set, so a table that names neither keeps its fingerprint
+                    **({"attempt_timeout_s": t.attempt_timeout_s} if t.attempt_timeout_s is not None else {}),
+                    **(
+                        {"first_event_timeout_s": t.first_event_timeout_s}
+                        if t.first_event_timeout_s is not None
+                        else {}
+                    ),
                 }
                 for n, t in self.tiers.items()
             },
@@ -260,7 +287,9 @@ MAPPING_SOURCE = Path("<mapping>")
 _DEPRECATED_SELF_HOSTED_KEY = "box"
 #: Sections only a schema 2 table reads; a schema 1 table ignores them.
 _V2_SECTIONS = ("providers", "policies")
-_V2_TIER_KEYS = frozenset({"model", "timeout", "policy", "fallback", "fallback_on"})
+_V2_TIER_KEYS = frozenset(
+    {"model", "timeout", "attempt_timeout", "first_event_timeout", "policy", "fallback", "fallback_on"}
+)
 
 
 def load_tiers(source: Path | Mapping[str, Any], *, check_ladder: LadderCheck | None = None) -> TierTable:
@@ -385,6 +414,12 @@ def _tier_v2(
     rung = t.get("timeout")
     if not isinstance(rung, str) or rung not in ladder:
         raise TableInvalid(f"{path}.timeout", f"unknown rung {rung!r} (have {sorted(ladder)})")
+    inner: dict[str, float | None] = {}
+    for key in ("attempt_timeout", "first_event_timeout"):
+        named = t.get(key)
+        if named is not None and (not isinstance(named, str) or named not in ladder):
+            raise TableInvalid(f"{path}.{key}", f"unknown rung {named!r} (have {sorted(ladder)})")
+        inner[key] = None if named is None else ladder[named]
     policy = t.get("policy")
     if policy is not None and policy not in policies:
         raise TableInvalid(f"{path}.policy", f"unknown policy {policy!r} (have {sorted(policies)})")
@@ -410,6 +445,8 @@ def _tier_v2(
         policy=None if policy is None else policies[policy],
         fallback=fallback,
         fallback_on=kinds,
+        attempt_timeout_s=inner["attempt_timeout"],
+        first_event_timeout_s=inner["first_event_timeout"],
     )
 
 
@@ -471,6 +508,9 @@ class Role:
             token budget.
         output_retries: Re-asks allowed when the validator finds problems.
         timeout_s: Overrides the tier's timeout, in seconds.
+        attempt_timeout_s: Overrides the tier's bound on one wire request, in seconds.
+        first_event_timeout_s: Overrides the tier's bound on a streamed reply's first event, in
+            seconds.
         graders: Names of `call.graders` entries that `call.generate` scores every `ok` reply with.
         gates: The graders, among `graders`, that are ACCEPTANCE GATES for `call.generate`: a reply
             failing one is re-asked while `output_retries` remain and then refused (`invalid`),
@@ -522,8 +562,11 @@ class Role:
     trim: TrimPolicy | None = None
     cache_prefix: bool = False
     gates: tuple[str, ...] = ()
+    attempt_timeout_s: float | None = None
+    first_event_timeout_s: float | None = None
 
     def __post_init__(self) -> None:
+        _bounds(f"role {self.name!r}", self.attempt_timeout_s, self.first_event_timeout_s)
         if self.tier not in self.TIERS:
             raise ValueError(f"role {self.name!r}: unknown tier {self.tier!r} (have {sorted(self.TIERS)})")
         ungraded = [g for g in self.gates if g not in self.graders]
@@ -546,6 +589,25 @@ class Role:
     def resolved_timeout_s(self) -> float:
         """The role's timeout override, else the tier's timeout, in seconds."""
         return self.timeout_s if self.timeout_s is not None else self.resolved_tier.timeout_s
+
+    @property
+    def resolved_attempt_timeout_s(self) -> float | None:
+        """The role's bound on one wire request, else the tier's; None for none."""
+        own = self.attempt_timeout_s
+        return own if own is not None else self.resolved_tier.attempt_timeout_s
+
+    @property
+    def resolved_first_event_timeout_s(self) -> float | None:
+        """The role's bound on a streamed reply's first event, else the tier's; None for none."""
+        own = self.first_event_timeout_s
+        return own if own is not None else self.resolved_tier.first_event_timeout_s
+
+    def bounded(self, clocks: Deadline) -> Deadline:
+        """`clocks` with this role's inner bounds: the same start and total, its attempt and first-event bounds."""
+        attempt_s, first_event_s = self.resolved_attempt_timeout_s, self.resolved_first_event_timeout_s
+        if attempt_s is None and first_event_s is None:
+            return clocks  # the one deadline every tier of the call shares
+        return replace(clocks, attempt_s=attempt_s, first_event_s=first_event_s)
 
     def model_settings(self) -> dict[str, Any]:
         """Return the settings this role sends.

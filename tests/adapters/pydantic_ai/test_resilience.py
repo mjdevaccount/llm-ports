@@ -219,6 +219,7 @@ async def test_5_an_attempt_bound_is_a_retried_timeout_inside_the_total() -> Non
     res = await _gen(wire, every).generate(replace(REQ, deadline=Deadline(total_s=10.0, attempt_s=0.2)), _Note)
     await helper
     assert res.outcome == "ok" and [a.failure.kind for a in res.attempts] == ["timeout"] and len(wire.sent) == 2
+    assert res.attempts[0].failure.phase == "attempt", "one request's bound, not the call's"
 
 
 # -- 6: cancellation propagates and releases --------------------------------------------------

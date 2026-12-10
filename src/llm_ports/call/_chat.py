@@ -39,6 +39,7 @@ from typing import Any, TypedDict, Unpack
 
 from llm_ports import ports
 from llm_ports.call._generate import (
+    DEADLINE_GRACE_S,
     Hooks,
     _admit,
     _call_failed,
@@ -146,6 +147,28 @@ def _planned(role: Role, req: ChatRequest) -> tuple[ChatRequest, tuple[CallWarni
     return replace(req, cache_system=hint, cache_tools=hint, settings=settings, streamed=streamed), warns
 
 
+async def _within(it: AsyncIterator[StreamEvent], req: ChatRequest, clocks: Deadline) -> AsyncGenerator[StreamEvent]:
+    """`it`'s events, ended with a `timeout` `Finished` when it runs `DEADLINE_GRACE_S` past the deadline.
+
+    Both shipped adapters end their own call at the deadline; this bounds a `Chat` that does not.
+    """
+    step = aiter(it)
+    while True:
+        try:
+            async with asyncio.timeout_at(clocks.at + DEADLINE_GRACE_S) as scope:
+                ev = await anext(step)
+        except StopAsyncIteration:
+            return
+        except TimeoutError:
+            if not scope.expired():
+                raise  # the adapter's own TimeoutError, not this bound
+            why = f"deadline: the call's {clocks.total_s:g} s ran out and the Chat did not end"
+            got = ports.failure("timeout", phase="total", reason=why)
+            yield Finished(_refusal(req, got))
+            return
+        yield ev
+
+
 @asynccontextmanager
 async def _closing(it: AsyncIterator[Any]) -> AsyncIterator[None]:
     """Close a port's event iterator on exit, when it can be closed (an async generator can)."""
@@ -246,7 +269,7 @@ async def stream[T](
             settings=opts.get("settings"),
             max_steps=opts.get("max_steps"),
         )
-        req = replace(req, deadline=clocks)
+        req = replace(req, deadline=role.bounded(clocks))
         refused = _refused(role, req, output, h)
         if refused is not None:
             yield Finished(_stamped(role, refused))
@@ -272,7 +295,7 @@ async def stream[T](
             async with trace(role, greq, prompt, {"role": role.name, **metadata}) as obs:
                 inner = chat.stream(req, output, validate=validate, retry_message=retry_message)
                 async with _closing(inner):
-                    async for ev in inner:
+                    async for ev in _within(inner, req, clocks):
                         if isinstance(ev, Finished):
                             res = ev.result
                             continue
