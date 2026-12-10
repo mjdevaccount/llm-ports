@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-11
+
 ### Fixed
 
 - A provider table's `gateway` key is read. `OpenAICompatibleFactory(gateways={"litellm":
