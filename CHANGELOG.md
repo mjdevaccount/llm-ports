@@ -9,6 +9,12 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- `adapters.llamacpp` (the `http` extra): what a llama.cpp server says about itself, behind the
+  existing ports. `LlamaCppProbe` is a `Probe` over `/health` that reads the server's own "Loading
+  model" 503 as `unknown` / `loading`, never `down`. `read_props` returns the context size and slot
+  count the server was launched with, to compare with a table's `context_window`.
+  `LlamaCppTokenCounter` is a `TokenCounter` over the server's own chat template and tokenizer, so
+  a self-hosted role can run `context="check"`; a request with tools is `unsupported`. ADR-0069.
 - A tier bounds one wire request and a streamed reply's first event. `[tiers.<name>]` takes
   `attempt_timeout` and `first_event_timeout`, each a ladder rung; `Role.attempt_timeout_s` and
   `Role.first_event_timeout_s` override them in seconds. `call.generate` and `call.stream` pass
