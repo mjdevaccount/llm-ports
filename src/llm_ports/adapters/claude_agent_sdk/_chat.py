@@ -41,11 +41,13 @@ import asyncio
 import dataclasses
 from collections import defaultdict, deque
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping, Sequence
+from contextlib import aclosing
 from decimal import Decimal
 from typing import Any
 
 from llm_ports._extras import extra
 from llm_ports.adapters._classify import kind_for_status
+from llm_ports.adapters._pump import drained
 from llm_ports.adapters.claude_agent_sdk._tools import allowed_names, sdk_server
 from llm_ports.call.tools import ToolRun
 from llm_ports.ports import (
@@ -449,16 +451,9 @@ class AgentSdkChat(Chat):
         del retry_message
         queue: asyncio.Queue[StreamEvent] = asyncio.Queue()
         task = asyncio.create_task(self._produce(req, output, validate, queue.put_nowait))
-        try:
-            while True:
-                ev = await queue.get()
+        async with aclosing(drained(queue, task, req.model)) as events:
+            async for ev in events:
                 yield ev
-                if isinstance(ev, Finished):
-                    return
-        finally:
-            if not task.done():
-                task.cancel()
-                await asyncio.wait({task})
 
     def _options(self, req: ChatRequest, run: _Run) -> ClaudeAgentOptions:
         settings = dict(req.settings)

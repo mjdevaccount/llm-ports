@@ -39,12 +39,13 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncGenerator, Callable, Sequence
-from contextlib import AbstractAsyncContextManager
+from contextlib import AbstractAsyncContextManager, aclosing
 from dataclasses import replace
 from typing import Any
 
 from llm_ports._extras import extra
 from llm_ports.adapters._classify import WireFacts
+from llm_ports.adapters._pump import drained
 from llm_ports.adapters.pydantic_ai._capture import CaptureLike
 from llm_ports.adapters.pydantic_ai._chat_messages import (
     ToolRecord,
@@ -258,16 +259,9 @@ class PydanticAIChat(AdapterCore[ChatRequest], Chat):
         """
         queue: asyncio.Queue[StreamEvent] = asyncio.Queue()
         task = asyncio.create_task(self._produce(req, output, validate, retry_message, queue.put_nowait))
-        try:
-            while True:
-                ev = await queue.get()
+        async with aclosing(drained(queue, task, req.model)) as events:
+            async for ev in events:
                 yield ev
-                if isinstance(ev, Finished):
-                    return
-        finally:
-            if not task.done():
-                task.cancel()
-                await asyncio.wait({task})
 
     async def _produce(
         self,

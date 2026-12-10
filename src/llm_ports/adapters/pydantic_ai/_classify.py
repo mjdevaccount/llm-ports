@@ -118,7 +118,8 @@ def _phase(e: BaseException) -> Phase | None:
     if isinstance(e, RunTimedOut):
         return "total"
     if isinstance(e, ModelRequestTimeout):
-        return "first_event" if getattr(e, "setting", None) == "first_event_timeout" else "total"
+        # the adapter raises it for `Deadline.attempt_s`; the call's own bound is `RunTimedOut` or the deadline
+        return "first_event" if getattr(e, "setting", None) == "first_event_timeout" else "attempt"
     phase = getattr(e, "phase", None)
     return phase if phase in ("pool", "connect", "write", "read") else None
 

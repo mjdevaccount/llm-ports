@@ -195,7 +195,8 @@ def request_for(
         accept_truncated=role.accept_truncated,
         concurrency_group=None if info is None else (info.group or info.key),
         policy=role.policy if role.policy is not None else tier.wire_policy,
-        stream_internally=role.stream_internally,
+        # a first-event bound is a bound on a stream: a role that sets one is streamed
+        stream_internally=role.stream_internally or role.resolved_first_event_timeout_s is not None,
     )
 
 
@@ -551,7 +552,7 @@ async def generate[T](
                 if not route.next_tier(tier_role, loop.time(), h.on_event or _log_event):
                     break
                 req = request_for(tier_role, prompt=prompt, system=system, images=images, settings=settings)
-                req = replace(req, deadline=clocks)
+                req = replace(req, deadline=tier_role.bounded(clocks))
                 req, pre, res = await prepared(tier_role, req, counter, h.on_event or _log_event)
                 if res is None:
                     gen = _generator_for(h, tier_role, generator)
