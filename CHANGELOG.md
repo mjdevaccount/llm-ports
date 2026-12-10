@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-10
+
+### Changed
+
+- `numbers.loose(rerender=True)` licenses a digit run glued to one scale letter when an input writes
+  that run with the same letter in parentheses: "401k" or "401K" for an input's "401(k)" is a name,
+  not 401 thousand. Another letter, another run or a scale word is still named. An opening
+  parenthesis now ends a bare figure, so "5(k)" neither licenses nor is licensed by "five".
+  ADR-0062.
+
 ## [2.3.0] - 2026-12-06
 
 ### Added
