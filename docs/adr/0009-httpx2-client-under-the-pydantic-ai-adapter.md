@@ -5,7 +5,8 @@ date: 2026-11-03
 
 # The pydantic-ai adapter hands its provider an httpx2 client
 
-Decided in 1.0.1.
+Decided in 1.0.1. Amended by ADR-0067: a 2xx `text/event-stream` reply crosses the bridge chunk by
+chunk; "the adapter's calls do not stream" below no longer holds.
 
 ## Context and problem statement
 
