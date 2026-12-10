@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- A streamed reply through a legacy httpx transport reaches the caller as it arrives. The bridge
+  that carries a legacy transport under the adapter's httpx2 client read every reply whole, so a
+  caller of `Chat.stream` who mounted `RecordingTransport`, `FailoverTransport` or any transport of
+  their own written against httpx saw all the deltas at once at the end, and closing the response
+  could not close the connection. A 2xx `text/event-stream` reply now crosses chunk by chunk; any
+  other reply is read whole as before. ADR-0067.
+
 ## [2.6.0] - 2026-12-11
 
 ### Fixed

@@ -8,17 +8,21 @@ a legacy httpx one across `LegacyTransport`.
 
 Invariants:
     - A legacy transport sees every request in full (method, URL, headers, body, extensions) and
-      its reply reaches the client with status, headers and the decoded body. The body is read
-      whole: the adapter's calls do not stream.
+      its reply reaches the client with status, headers and the decoded body.
+    - A 2xx `text/event-stream` reply crosses chunk by chunk, as the legacy transport yields it:
+      the client sees the first event before the last byte is sent, and closing the httpx2
+      response closes the legacy one. Any other reply is read whole before it is returned.
     - A legacy `httpx.TransportError` re-raises as the httpx2 error of the same name
       (`httpx2.TransportError` when httpx2 has none), chained from the original, so the SDK's
       connection and timeout handling sees its own types. Any other exception passes through
       unchanged, so a caller's gate refusal still classifies as `gated`.
 
-Rationale: ADR-0009.
+Rationale: ADR-0009, ADR-0067.
 """
 
 from __future__ import annotations
+
+from collections.abc import AsyncIterator
 
 from llm_ports._extras import extra
 
@@ -45,6 +49,29 @@ def _as_httpx2_error(exc: httpx.TransportError, request: httpx2.Request) -> http
     return cls(str(exc), request=request)
 
 
+def _is_event_stream(resp: httpx.Response) -> bool:
+    kind: str = resp.headers.get("content-type", "")
+    return kind.split(";")[0].strip().lower() == "text/event-stream"
+
+
+class _Relayed(httpx2.AsyncByteStream):
+    """A legacy response's decoded body, passed on chunk by chunk; closing it closes the legacy response."""
+
+    def __init__(self, resp: httpx.Response, request: httpx2.Request) -> None:
+        self._resp = resp
+        self._request = request
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        try:
+            async for chunk in self._resp.aiter_bytes():
+                yield chunk
+        except httpx.TransportError as exc:
+            raise _as_httpx2_error(exc, self._request) from exc
+
+    async def aclose(self) -> None:
+        await self._resp.aclose()
+
+
 class LegacyTransport(httpx2.AsyncBaseTransport):
     """An httpx2 transport that sends each request through a legacy httpx transport.
 
@@ -66,13 +93,17 @@ class LegacyTransport(httpx2.AsyncBaseTransport):
         )
         try:
             resp = await self._inner.handle_async_request(legacy)
+            headers = [(k, v) for k, v in resp.headers.multi_items() if k.lower() not in HOP_HEADERS]
+            if resp.status_code < 400 and _is_event_stream(resp):
+                return httpx2.Response(
+                    resp.status_code, headers=headers, stream=_Relayed(resp, request), request=request
+                )
             try:
                 content = await resp.aread()
             finally:
                 await resp.aclose()
         except httpx.TransportError as exc:
             raise _as_httpx2_error(exc, request) from exc
-        headers = [(k, v) for k, v in resp.headers.multi_items() if k.lower() not in HOP_HEADERS]
         return httpx2.Response(resp.status_code, headers=headers, content=content, request=request)
 
     async def aclose(self) -> None:

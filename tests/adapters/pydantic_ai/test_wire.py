@@ -8,9 +8,11 @@ from each library and fail if pydantic-ai warns, independently of the pytest war
 
 from __future__ import annotations
 
+import asyncio
 import gzip
 import json
 import warnings
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -206,3 +208,77 @@ def test_classify_maps_an_httpx2_status_error(code: int, want: str) -> None:
     req = httpx2.Request("POST", BASE)
     exc = httpx2.HTTPStatusError("bad", request=req, response=httpx2.Response(code, request=req))
     assert classify(exc)[0] == want
+
+
+# ── the bridge relays an event stream ───────────────────────────────────────────────────────────
+
+
+class _Sse(httpx.AsyncByteStream):
+    """A legacy SSE body that yields one event, then waits for `release` before the last."""
+
+    def __init__(self, release: asyncio.Event, fail: Exception | None = None) -> None:
+        self.release = release
+        self.fail = fail
+        self.closed = False
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        yield b"data: one" + bytes([10, 10])
+        await self.release.wait()
+        if self.fail is not None:
+            raise self.fail
+        yield b"data: two" + bytes([10, 10])
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+class _SseTransport(httpx.AsyncBaseTransport):
+    def __init__(self, body: _Sse, status: int = 200) -> None:
+        self.body = body
+        self.status = status
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        return httpx.Response(self.status, headers={"content-type": "text/event-stream"}, stream=self.body)
+
+
+async def test_the_bridge_hands_on_the_first_event_before_the_last_byte_is_sent() -> None:
+    body = _Sse(asyncio.Event())
+    asyncio.get_running_loop().call_later(3, body.release.set)  # a bridge that buffers fails here, never hangs
+    async with httpx2.AsyncClient(transport=as_httpx2(_SseTransport(body))) as client:
+        async with client.stream("POST", BASE) as resp:
+            chunks = resp.aiter_bytes()
+            first = await asyncio.wait_for(anext(chunks), timeout=2)
+            assert first.startswith(b"data: one") and not body.release.is_set(), (
+                "seen while the server still holds the rest"
+            )
+            body.release.set()
+            rest = [c async for c in chunks]
+    assert b"".join(rest).startswith(b"data: two") and body.closed, "closing the response closes the legacy one"
+
+
+async def test_a_stream_left_unread_closes_the_legacy_response() -> None:
+    body = _Sse(asyncio.Event())
+    asyncio.get_running_loop().call_later(3, body.release.set)
+    async with httpx2.AsyncClient(transport=as_httpx2(_SseTransport(body))) as client:
+        async with client.stream("POST", BASE) as resp:
+            assert resp.status_code == 200 and not body.release.is_set()
+    assert body.closed
+
+
+async def test_a_legacy_error_mid_stream_becomes_its_httpx2_twin() -> None:
+    raised = httpx.ReadError("reset")
+    body = _Sse(asyncio.Event(), fail=raised)
+    body.release.set()
+    async with httpx2.AsyncClient(transport=as_httpx2(_SseTransport(body))) as client:
+        with pytest.raises(httpx2.ReadError) as info:
+            async with client.stream("POST", BASE) as resp:
+                _ = [c async for c in resp.aiter_bytes()]
+    assert info.value.__cause__ is raised and body.closed
+
+
+async def test_an_error_reply_typed_as_an_event_stream_is_read_whole() -> None:
+    body = _Sse(asyncio.Event())
+    body.release.set()
+    bridge = LegacyTransport(_SseTransport(body, status=503))
+    resp = await bridge.handle_async_request(httpx2.Request("POST", BASE))
+    assert resp.status_code == 503 and resp.content.startswith(b"data: one") and body.closed
