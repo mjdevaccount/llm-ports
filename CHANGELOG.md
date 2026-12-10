@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-10
+
 ### Changed
 
 - `numbers.loose(rerender=True)` reads a clock time as one figure. A reply's clock is licensed by an
