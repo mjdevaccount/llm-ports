@@ -82,6 +82,7 @@ from llm_ports.ports import (
     Validator,
     failure,
 )
+from llm_ports.ports.outcomes import failure_reason
 
 with extra("pydantic-ai"):
     from pydantic_ai import Agent, ModelRetry, RunContext, ToolFailed, ToolOrOutput, UsageLimits, capture_run_messages
@@ -295,7 +296,7 @@ class PydanticAIChat(AdapterCore[ChatRequest], Chat):
         except SlotWaitExceeded as exc:
             res = self._ended(req, run, failure("rate_limited", provider_code="local_limiter", reason=str(exc)))
         except Exception as exc:  # a bug in this adapter: reported, never a model outage
-            got = failure("internal", reason=f"{type(exc).__name__}: {exc}")
+            got = failure("internal", reason=failure_reason(exc))
             self._report_internal(req.label, req.model, exc, got)
             res = self._ended(req, run, got)
         finally:

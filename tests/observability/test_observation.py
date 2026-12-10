@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from llm_ports.observability import PortObservation, observe, opt_int
+from llm_ports.ports.outcomes import REASON_MAX
 from llm_ports.testing import RecordingTracer
 
 
@@ -60,12 +61,44 @@ def test_no_update_at_all_is_an_end_with_nothing_claimed() -> None:
     assert s.ends == [{"output": None, "usage": None, "metadata": None}]
 
 
-def test_fail_ends_at_error_level_with_the_capped_error_string() -> None:
+def test_fail_ends_at_error_level_with_the_capped_reason_line() -> None:
     s = _Sink()
     PortObservation(s).fail(ValueError("x" * 600), {"feature": "f"})
     (end,) = s.ends
     assert end["level"] == "ERROR" and end["metadata"] == {"feature": "f"}
-    assert end["status_message"].startswith("ValueError: x") and len(end["status_message"]) == 500
+    assert end["status_message"].startswith("ValueError: x") and len(end["status_message"]) == REASON_MAX
+
+
+def test_fail_never_sends_a_request_body_or_a_keyed_url_to_the_sink() -> None:
+    s = _Sink()
+    exc = RuntimeError(
+        "400 for url 'https://user:pw@host.example/v1/gen?key=sk-live-1&alt=json', body: {'prompt': 'private'}"
+    )
+    PortObservation(s).fail(exc)
+    line = s.ends[0]["status_message"]
+    assert line == "RuntimeError: 400 for url 'https://host.example/v1/gen?...'"
+    assert not any(leak in line for leak in ("sk-live-1", "user:pw", "private"))
+
+
+def test_fail_names_the_cause_under_a_wrapper() -> None:
+    s = _Sink()
+    try:
+        try:
+            raise ValueError("Invalid JSON: EOF")
+        except ValueError as low:
+            raise RuntimeError("Exceeded maximum output retries") from low
+    except RuntimeError as exc:
+        PortObservation(s).fail(exc)
+    assert (
+        s.ends[0]["status_message"] == "RuntimeError: Exceeded maximum output retries <- ValueError: Invalid JSON: EOF"
+    )
+
+
+def test_cancel_sends_the_same_scrubbed_line() -> None:
+    s = _Sink()
+    PortObservation(s).cancel(KeyboardInterrupt("at https://h.example/x?token=abc"))
+    assert s.ends[0]["level"] == "CANCELLED"
+    assert s.ends[0]["status_message"] == "KeyboardInterrupt: at https://h.example/x?..."
 
 
 def test_score_is_a_float_on_the_generation() -> None:

@@ -42,6 +42,7 @@ from llm_ports.observability._events import hook_failed, log_events
 from llm_ports.observability._noop import NoopGeneration
 from llm_ports.observability._payload import STATUS_MAX, UNMEASURED_KEY, deliver, end_payload
 from llm_ports.ports import Answered, Cost, Failure, Finish, Generation, Tracer, Usage
+from llm_ports.ports.outcomes import failure_reason
 
 if TYPE_CHECKING:
     from llm_ports.ports import Generated
@@ -185,7 +186,11 @@ class PortObservation:
         self._end(metadata=self._meta, level="DEFAULT", status=None)
 
     def fail(self, exc: BaseException, metadata: Mapping[str, Any] | None = None) -> None:
-        """End the generation at level ERROR with the error line, cut to `STATUS_MAX` characters.
+        """End the generation at level ERROR with the reason line (`ports.outcomes.failure_reason`).
+
+        The line is the one a failure persists: the class, the first line of the message cut before a
+        `body:` payload, a URL without its userinfo or query, then the cause. The raw `str(exc)`
+        never reaches the sink: an SDK's message can carry a request body or a keyed URL.
 
         Args:
             exc: The exception that ended the call.
@@ -194,7 +199,7 @@ class PortObservation:
         self._end(
             metadata=self._meta if metadata is None else metadata,
             level="ERROR",
-            status=f"{type(exc).__name__}: {exc}"[:STATUS_MAX],
+            status=failure_reason(exc, with_cause=True),
         )
 
     def cancel(self, exc: BaseException, metadata: Mapping[str, Any] | None = None) -> None:
@@ -202,7 +207,7 @@ class PortObservation:
         self._end(
             metadata=self._meta if metadata is None else metadata,
             level="CANCELLED",
-            status=f"{type(exc).__name__}: {exc}".rstrip(": ")[:STATUS_MAX],
+            status=failure_reason(exc),
         )
 
 
