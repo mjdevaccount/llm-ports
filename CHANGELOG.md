@@ -27,7 +27,6 @@ All notable changes to this project are documented here. The format is based on
 - A chat adapter's stream ends when its task does. The pydantic-ai and Agent SDK chat adapters
   waited on their event queue alone, so a task that ended without `Finished` left the consumer
   waiting forever; the stream now ends with one `internal` failure. ADR-0068.
-
 - A streamed reply through a legacy httpx transport reaches the caller as it arrives. The bridge
   that carries a legacy transport under the adapter's httpx2 client read every reply whole, so a
   caller of `Chat.stream` who mounted `RecordingTransport`, `FailoverTransport` or any transport of
