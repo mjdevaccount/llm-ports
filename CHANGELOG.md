@@ -7,6 +7,18 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- `adapters.claude_agent_sdk` chat: a successful result whose `stop_reason` is `max_tokens` is
+  `truncated`, and one whose `stop_reason` is `refusal` is `refused`. Both were `ok` with the cut or
+  declined text as the value. The messages made so far are still on the result (ADR-0034).
+- `HttpReranker` no longer raises across the port: a status under 400 that is not 200 (a 204, an
+  unfollowed redirect) is `malformed_response`, and an invalid URL is a named failure. Both were an
+  `AssertionError` or an uncaught `httpx.InvalidURL`.
+- A `timeout` that ended a call because the next backoff would pass the deadline keeps the last
+  failure's `retry_after_s`, as it already kept its `status`. A 429 with `Retry-After: 60` under a
+  30 s deadline is still `timeout` / `total` (ADR-0021) and now carries the 60.
+
 ### Security
 
 - A trace sink no longer receives an exception's raw message. `PortObservation.fail` and `.cancel`

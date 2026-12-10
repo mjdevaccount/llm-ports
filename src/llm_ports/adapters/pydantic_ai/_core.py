@@ -340,7 +340,11 @@ def call_settings(
 
 
 def settled[T](res: Generated[T], wire: WireRetry, total_s: float, waited: float | None) -> Generated[T]:
-    """Stamp the call's wire facts on its result; a deadline that ended the call makes it `timeout`."""
+    """Stamp the call's wire facts on its result; a deadline that ended the call makes it `timeout`.
+
+    The `timeout` keeps the last failure's `status` and `retry_after_s`: a backoff the deadline had no
+    room for still tells a scheduler how long the server asked it to wait.
+    """
     attempts = (*wire.attempts, *res.attempts)
     if wire.expired and res.outcome != "ok":
         last = res.failure.reason if res.failure is not None else "no reply"
@@ -348,6 +352,7 @@ def settled[T](res: Generated[T], wire: WireRetry, total_s: float, waited: float
             "timeout",
             phase="total",
             status=res.failure.status if res.failure is not None else None,
+            retry_after_s=res.failure.retry_after_s if res.failure is not None else None,
             reason=f"deadline: the call's {total_s:g} s ran out ({last})",
         )
         res = replace(res, outcome="unavailable", value=None, failure=got, reason=got.reason)

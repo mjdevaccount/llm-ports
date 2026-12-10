@@ -241,3 +241,16 @@ async def test_without_a_policy_and_for_a_kind_it_does_not_name_one_request_is_s
     rule = ports.RetryRule(attempts=3, wait_initial_s=1.0, wait_max_s=4.0)
     rr = HttpReranker(URL, "rr-model", transport=transport, policy=ports.WirePolicy(rules={"rate_limited": rule}))
     assert (await rr.rerank("q", DOCS)).outcome == "request_fault" and len(sent) == 1
+
+
+@pytest.mark.parametrize("status", [204, 301, 302])
+async def test_a_status_under_400_that_is_not_200_is_named_never_raised(status: int) -> None:
+    res = await _rr(b"", status=status).rerank("q", DOCS)
+    assert res.outcome == "unavailable" and res.scores == ()
+    assert res.failure is not None and (res.failure.kind, res.failure.status) == ("malformed_response", status)
+
+
+async def test_an_invalid_url_is_named_never_raised() -> None:
+    rr = HttpReranker("http://host.example/" + chr(0) + "rerank", "rr-model", transport=_server([]))
+    res = await rr.rerank("q", DOCS)
+    assert res.outcome != "ok" and res.failure is not None and "InvalidURL" in (res.reason or "")

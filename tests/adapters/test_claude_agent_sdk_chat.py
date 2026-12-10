@@ -373,3 +373,27 @@ async def test_a_sub_agents_messages_and_other_system_frames_are_not_the_reply()
     assert res.value == "outer" and res.steps == 1 and res.stamp["session_id"] == "s-1"
     step = next(e for e in events if isinstance(e, StepFinished))
     assert step.finish is not None and step.finish.unified == "other" and step.usage is None
+
+
+@pytest.mark.parametrize(
+    ("stop", "outcome", "kind"),
+    [("max_tokens", "truncated", "truncated"), ("refusal", "refused", "refused")],
+)
+async def test_a_successful_result_that_was_cut_or_declined_is_not_ok(stop: str, outcome: str, kind: str) -> None:
+    async def query(*, prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Any]:
+        yield AssistantMessage([TextBlock("half a rep")], "claude-x", stop_reason=stop)
+        yield _result(result="half a rep", stop_reason=stop)
+
+    _, res = await _events(AgentSdkChat(query=query), _req())
+    assert res.outcome == outcome and res.value is None and res.failure is not None
+    assert (res.failure.kind, res.failure.provider_code) == (kind, stop)
+    assert res.messages and res.messages[-1].parts[0].text == "half a rep"
+
+
+async def test_a_successful_result_that_ended_its_turn_is_ok() -> None:
+    async def query(*, prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Any]:
+        yield AssistantMessage([TextBlock("done")], "claude-x", stop_reason="end_turn")
+        yield _result(result="done", stop_reason="end_turn")
+
+    _, res = await _events(AgentSdkChat(query=query), _req())
+    assert res.outcome == "ok" and res.value == "done"

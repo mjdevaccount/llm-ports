@@ -134,6 +134,27 @@ _FINISH: Mapping[str, Any] = {
 }
 
 
+def _cut_or_declined(raw: str | None, *, in_stream: bool) -> Failure | None:
+    """Return the failure a successful result's `stop_reason` names, or None.
+
+    A refusal, or a reply the token ceiling cut, is not `ok` (ADR-0034: every ending is a named
+    outcome).
+    """
+    finish = _FINISH.get(raw or "")
+    if finish == "content_filter":
+        return failure(
+            "refused", provider_code=raw, in_stream=in_stream, reason=f"the model declined (stop_reason={raw})"
+        )
+    if finish == "length":
+        return failure(
+            "truncated",
+            provider_code=raw,
+            in_stream=in_stream,
+            reason=f"stop_reason={raw}: the token ceiling cut the reply",
+        )
+    return None
+
+
 def _finish(raw: str | None) -> Finish | None:
     return None if raw is None else Finish(_FINISH.get(raw, "other"), raw)
 
@@ -354,7 +375,7 @@ class _Run:
         if res.subtype == "error_max_turns":
             return failure("truncated", provider_code="max_steps", reason=f"max_steps: {self.req.max_steps} turns")
         if not res.is_error:
-            return None
+            return _cut_or_declined(res.stop_reason, in_stream=self.emitted)
         status = res.api_error_status
         kind = kind_for_status(status) if status else _ERROR_KINDS.get(self.error or "", "server")
         detail = f"HTTP {status}" if status else (self.error or "error")
