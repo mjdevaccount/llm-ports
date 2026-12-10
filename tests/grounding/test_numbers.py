@@ -213,6 +213,27 @@ class TestRerenders:
     ) -> None:
         assert numbers.loose(text, numbers.digits(inputs), inputs, rerender=True) == unlicensed
 
+    @pytest.mark.parametrize(
+        ("text", "inputs", "unlicensed"),
+        [
+            # a name an input writes with one letter in parentheses, written with them dropped
+            ("moves the 401k balance", "a 401(k) rollover", []),
+            ("moves the 401K balance", "a 401(k) rollover", []),
+            ("tagged 401k_rollover", "a 401(K) rollover", []),
+            ("under section 10B", "under section 10(b) of the act", []),
+            # the name licenses its own run and letter, nothing else
+            ("moves the 401M balance", "a 401(k) rollover", ["401M"]),
+            ("moves the 402k balance", "a 401(k) rollover", ["402"]),
+            ("about 401 thousand", "a 401(k) rollover", ["thousand"]),
+            # and the parenthesised letter is no bare number: no spelling of it is licensed
+            ("five of them", "item 5(k) applies", ["five"]),
+        ],
+    )
+    def test_a_lettered_name_is_licensed_without_its_parentheses(
+        self, text: str, inputs: str, unlicensed: list[str]
+    ) -> None:
+        assert numbers.loose(text, numbers.digits(inputs), inputs, rerender=True) == unlicensed
+
     def test_a_long_prompt_and_a_long_reply_are_checked_in_bounded_time(self) -> None:
         """Each figure is one bisect over the sorted inputs, not a pass over all of them. Read as a
         count of the values looked at, so the bound does not depend on the machine."""

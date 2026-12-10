@@ -63,6 +63,9 @@ _NONE = [After(t) for t in ("", " R", "m", "b", "t", "mm", "MM", "Kb", " M", " k
 _NONE += [After("\npercent", word="percent"), After("\nbillion", word="billion")]
 _NONE += [After("  million", word="million"), After(" bps", word="bps"), After(" hundred", word="hundred")]
 _NONE += [After(" -million", word="million"), After("--percent", word="percent")]
+# One letter in parentheses after a run is part of a name ("401(k)"): no marker, and no bare figure.
+_NAMES = [After(t) for t in ("(k)", "(K)", "(b)")]
+_NONE += _NAMES
 # A marker ends before anything but a letter or a digit: the underscore of markdown italics ends
 # one, and then the word is no number word standing alone.
 _PCT += [After("%_", "percent"), After(" percent_", "percent")]
@@ -121,7 +124,8 @@ def judged(reply: Sequence[Figure], prompt: Sequence[Figure]) -> list[tuple[str,
     printed = {_written(p.run) for p in prompt if p.run}
     values = [v for p in prompt if p.run and (v := _number(p.run)) is not None]
     at_scale = [(p.after.exp, v) for p in prompt if p.after.kind == "scale" and (v := _number(p.run)) is not None]
-    return [_figure(f, printed, values, at_scale) if f.run else ("", f.after.word, "a word") for f in reply]
+    lettered = {(_written(p.run), p.after.text[1].lower()) for p in prompt if p.after in _NAMES}
+    return [_figure(f, printed, values, at_scale, lettered) if f.run else ("", f.after.word, "a word") for f in reply]
 
 
 def law(reply: Sequence[Figure], prompt: Sequence[Figure]) -> list[str]:
@@ -158,7 +162,11 @@ def _small(f: Figure) -> bool:
 
 
 def _figure(
-    f: Figure, printed: set[str], values: list[Decimal], at_scale: list[tuple[int, Decimal]]
+    f: Figure,
+    printed: set[str],
+    values: list[Decimal],
+    at_scale: list[tuple[int, Decimal]],
+    lettered: set[tuple[str, str]],
 ) -> tuple[str, str, str]:
     """Return `(name, word, clause)` for one figure: the run's name when unlicensed, the number
     word left for the prompt's own words to license (`!word` when the law refuses it whatever they
@@ -193,6 +201,10 @@ def _figure(
             return "", "", "a scale, as an input shows it"
         if not stands:
             return plain
+        # 7. A run glued to one scale letter is a name when an input writes that run with the
+        #    same letter in parentheses: "401k" for "401(k)".
+        if len(after.glued) == 1 and (name, after.glued.lower()) in lettered:
+            return "", "", "a scale, the input's name"
         # 4. A scale is a second claim: a run licensed as it stands does not carry it.
         clause = "a scale refused, " + stands
         return (name + after.glued, "", clause) if after.glued else ("", "!" + after.word, clause)
@@ -202,7 +214,7 @@ def _figure(
 #: Every clause the generated replies must reach, often enough to mean something.
 REACHED = ["no number, printed", "no number, named", "stands, printed", "stands, rounded", "named"]
 REACHED += ["a percentage", "a scale, of an input", "a scale, as an input shows it"]
-REACHED += ["a scale refused, printed", "a scale refused, rounded", "a word"]
+REACHED += ["a scale refused, printed", "a scale refused, rounded", "a word", "a scale, the input's name"]
 
 
 def fast(reply: Sequence[Figure], prompt: Sequence[Figure]) -> list[str]:
@@ -266,6 +278,12 @@ CLAUSES: list[tuple[str, list[Figure], list[Figure], list[str]]] = [
     ("5 not a number: its zeros are no decimals", [fig("1.2.0")], [fig("120", "%"), fig("1.2", " R")], ["120", "1.2"]),
     ("5 not a number: nothing rounds to it", [fig("3.14.0")], [fig("3.1"), fig("3.14.0")], ["3.1"]),
     ("5 a comma in a run is dropped", [fig("1.2345")], [fig("1.2,3")], []),
+    ("7 a lettered name, its parentheses dropped", [fig("401", "(k)")], [fig("401", "k")], []),
+    ("7 a lettered name, either case", [fig("403", "(b)")], [fig("403", "B")], []),
+    ("7 the name's own letter only", [fig("401", "(k)")], [fig("401", "M")], ["401M"]),
+    ("7 the name's own run only", [fig("401", "(k)")], [fig("402", "k")], ["402"]),
+    ("7 a lettered name is no bare number", [fig("5", "(k)")], [word("five")], ["five"]),
+    ("7 nor is a number word a name", [fig("401", "(k)")], [fig("401", " thousand")], ["thousand"]),
 ]
 
 
@@ -286,10 +304,15 @@ _RUNS = st.one_of(
     st.builds(lambda n, p: format(Decimal(n).scaleb(-p), "f"), st.integers(0, 10**7), st.integers(0, 4)),
 )
 _AFTERS = st.sampled_from(AFTER)
-_PROMPTS = st.lists(
-    st.one_of(st.builds(Figure, _RUNS, _AFTERS), st.sampled_from(["ten", "billion", "percent"]).map(word)),
-    min_size=0,
-    max_size=6,
+_PROMPTS = st.builds(
+    list.__add__,
+    st.lists(
+        st.one_of(st.builds(Figure, _RUNS, _AFTERS), st.sampled_from(["ten", "billion", "percent"]).map(word)),
+        min_size=0,
+        max_size=6,
+    ),
+    # A lettered name ("401(k)") beside them, in about half the prompts.
+    st.lists(st.builds(Figure, st.sampled_from(["401", "403", "5", "2026"]), st.sampled_from(_NAMES)), max_size=1),
 )
 
 
@@ -301,8 +324,9 @@ _HOW = ["made", "kept", "kept", "rounded", "rounded", "rounded", "scaled", "scal
 @st.composite
 def _replies(draw: st.DrawFn, prompt: Sequence[Figure]) -> list[Figure]:
     """Figures a model could have made FROM the prompt: one run kept under another marker, one
-    value rounded, one value shown at a scale, one value moved and nudged, a sum."""
-    sources = [p for p in prompt if p.run] or [fig("7")]
+    value rounded, one value shown at a scale, one value moved and nudged, a sum, a lettered name
+    with its parentheses dropped."""
+    sources = [p for p in prompt if p.run and p.after not in _NAMES] or [fig("7")]
     values = [v for p in sources if (v := _number(p.run)) is not None] or [Decimal(7)]
     out = []
     for _ in range(draw(st.integers(1, 4))):
@@ -341,6 +365,11 @@ def _replies(draw: st.DrawFn, prompt: Sequence[Figure]) -> list[Figure]:
         rounding = draw(st.sampled_from([ROUND_HALF_UP, ROUND_HALF_EVEN, ROUND_DOWN, ROUND_UP]))
         shown = moved.quantize(step, rounding) + draw(st.sampled_from([0, 0, 0, 1, -1])) * step
         out.append(Figure(format(max(shown, Decimal(0)), "f"), draw(_AFTERS)))
+    names = [p for p in prompt if p.after in _NAMES]
+    if names and draw(st.booleans()):  # "401(k)" written "401k", "401K", or under another letter
+        source = draw(st.sampled_from(names))
+        letter = source.after.text[1]
+        out.append(Figure(source.run, _BY_TEXT[draw(st.sampled_from([letter.lower(), letter.upper(), "M"]))]))
     return out
 
 
