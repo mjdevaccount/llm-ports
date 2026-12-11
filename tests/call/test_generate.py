@@ -598,3 +598,68 @@ async def test_an_observation_whose_score_raises_does_not_break_a_graded_call() 
     gen = StubGenerator(Generated(value="fine", outcome="ok"))
     res = await call.generate(HOOKED_GRADED, prompt="x", generator=gen, hooks=hooks)
     assert res.outcome == "ok" and _failed_hooks(events) == ["score"]
+
+
+@pytest.mark.parametrize(("role", "web", "re_asks"), [(WEB, True, 0), (WEB, False, 1), (ROLE, False, 1)])
+async def test_a_web_call_is_asked_once(role: Role, web: bool, re_asks: int) -> None:
+    gen, _t, hooks, _e = _rig("x")
+    assert role.output_retries == 1
+    await call.generate(role, prompt="p", generator=gen, hooks=hooks, web=web)
+    assert [r.output_retries for r in gen.requests] == [re_asks]
+
+
+def _thinks(req: GenRequest) -> bool:
+    return bool(req.settings["extra_body"]["chat_template_kwargs"]["enable_thinking"])
+
+
+def _cut_then_answer() -> tuple[StubGenerator, list[GenRequest]]:
+    seen: list[GenRequest] = []
+
+    def reply(req: GenRequest, _out: type[Any]) -> Any:
+        seen.append(req)
+        if _thinks(req):
+            return Generated(value=None, outcome="truncated", reason="length")
+        return Generated(value="answer", outcome="ok")
+
+    return StubGenerator(reply), seen
+
+
+async def test_a_thinking_reply_the_ceiling_cut_is_asked_again_unthinking() -> None:
+    gen, seen = _cut_then_answer()
+    events: list[tuple[int, str, dict[str, Any]]] = []
+    hooks = call.Hooks(on_event=lambda lvl, ev, f: events.append((lvl, ev, dict(f))))
+    role = Role("test.thinker", tier="local", thinking=True, unthink_on_cut=True, max_tokens=50)
+    res = await call.generate(role, prompt="p", generator=gen, hooks=hooks)
+    assert (res.outcome, res.value) == ("ok", "answer")
+    assert [_thinks(r) for r in seen] == [True, False]
+    assert [f for _l, ev, f in events if ev == "llm_thinking_cut_reasked"] == [
+        {"role": "test.thinker", "reason": "length"}
+    ]
+
+
+@pytest.mark.parametrize(
+    "role",
+    [
+        Role("test.thinker_plain", tier="local", thinking=True, max_tokens=50),  # the switch is off
+        Role("test.unthinker", tier="local", unthink_on_cut=True, max_tokens=50),  # nothing to turn off
+    ],
+)
+async def test_a_cut_reply_is_not_asked_again_without_the_switch_or_the_thinking(role: Role) -> None:
+    seen: list[GenRequest] = []
+
+    def reply(req: GenRequest, _out: type[Any]) -> Any:
+        seen.append(req)
+        return Generated(value=None, outcome="truncated", reason="length")
+
+    res = await call.generate(role, prompt="p", generator=StubGenerator(reply))
+    assert res.outcome == "truncated" and len(seen) == 1
+
+
+async def test_the_second_ask_is_the_result_even_when_it_fails() -> None:
+    def reply(_req: GenRequest, _out: type[Any]) -> Any:
+        return Generated(value=None, outcome="truncated", reason="length")
+
+    gen = StubGenerator(reply)
+    role = Role("test.thinker_twice", tier="local", thinking=True, unthink_on_cut=True, max_tokens=50)
+    res = await call.generate(role, prompt="p", generator=gen)
+    assert res.outcome == "truncated" and len(gen.requests) == 2, "asked twice, never a third time"

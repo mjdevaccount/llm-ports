@@ -521,8 +521,12 @@ async def generate[T](
 
     The path and the hooks are described in the module docstring. `web=True` says the role's tier
     fetches pages the prompt never rendered: like an image, an input no text grader sees, so
-    `call.graders.TEXT_ONLY_GRADERS` are dropped for this call, as a grader and as a gate. The
-    role itself is unchanged.
+    `call.graders.TEXT_ONLY_GRADERS` are dropped for this call, as a grader and as a gate. A web
+    call is also asked once: `output_retries` is 0 for it, because a re-ask makes the tier run its
+    whole fetch again with the validator's message as the question (ADR-0072). The role itself is
+    unchanged.
+    A role with `unthink_on_cut` whose thinking reply the token ceiling cut is asked once more on
+    the same tier with thinking off (`llm_thinking_cut_reasked`); the result is the second ask's.
     `counter` counts the prompt for the role's pre-flight (`Role.context`, ADR-0024); the role's
     `cache_prefix` is translated by the tier's `cache` capability.
 
@@ -535,6 +539,8 @@ async def generate[T](
         asyncio.CancelledError: The caller cancelled the call.
     """
     h = _guarded(hooks or Hooks())
+    if web and role.output_retries:
+        role = replace(role, output_retries=0)
     seen = graders_for_inputs(tuple(role.graders), has_images=bool(images), has_web=web)
     dropped = tuple(g for g in role.gates if g not in seen)
     if seen != tuple(role.graders):
@@ -546,23 +552,28 @@ async def generate[T](
     clocks = Deadline(total_s=role.resolved_timeout_s).start(loop.time())
     route = Route(role, clocks)
     passed_on: list[tuple[Role, tuple[CallScore, ...]]] = []  # a graded tier whose refusal failed over
+
+    async def ask(tier_role: Role) -> Generated[Any]:
+        req = request_for(tier_role, prompt=prompt, system=system, images=images, settings=settings)
+        req = replace(req, deadline=tier_role.bounded(clocks))
+        req, pre, res = await prepared(tier_role, req, counter, h.on_event or _log_event)
+        if res is not None:
+            return res
+        gen = _generator_for(h, tier_role, generator)
+        if isinstance(gen, Generated):  # the consumer's lookup raised: this tier is a request fault
+            return gen
+        res = await _one(tier_role, req, prompt, output, gen, h, validate, retry_message, metadata, web, dropped)
+        return finished(res, pre, h.on_event or _log_event, tier_role.name)
+
     try:
         async with asyncio.timeout_at(clocks.at + DEADLINE_GRACE_S):
             for tier_role in chain_of(role):
                 if not route.next_tier(tier_role, loop.time(), h.on_event or _log_event):
                     break
-                req = request_for(tier_role, prompt=prompt, system=system, images=images, settings=settings)
-                req = replace(req, deadline=tier_role.bounded(clocks))
-                req, pre, res = await prepared(tier_role, req, counter, h.on_event or _log_event)
-                if res is None:
-                    gen = _generator_for(h, tier_role, generator)
-                    if isinstance(gen, Generated):  # the consumer's lookup raised: this tier is a request fault
-                        res = gen
-                    else:
-                        res = await _one(
-                            tier_role, req, prompt, output, gen, h, validate, retry_message, metadata, web, dropped
-                        )
-                        res = finished(res, pre, h.on_event or _log_event, tier_role.name)
+                res = await ask(tier_role)
+                if res.outcome == "truncated" and tier_role.thinking and tier_role.unthink_on_cut:
+                    _event(h, logging.WARNING, "llm_thinking_cut_reasked", role=tier_role.name, reason=res.reason)
+                    res = await ask(replace(tier_role, thinking=False))
                 if not route.settle(tier_role, res):
                     break
                 if res.stamp.get("scores"):

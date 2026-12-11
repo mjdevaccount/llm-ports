@@ -506,7 +506,12 @@ class Role:
         thinking: The thinking switch sent to a self-hosted tier; off by default. On a hybrid
             thinking model the grammar binds only the content, and reasoning otherwise spends the
             token budget.
-        output_retries: Re-asks allowed when the validator finds problems.
+        unthink_on_cut: A thinking reply the token ceiling cut is asked once more on the same
+            tier with thinking off, by `call.generate`. A hybrid thinker can spend the whole
+            ceiling reasoning and answer nothing; the same request without reasoning answers
+            in a fraction of the tokens. Off by default. ADR-0072.
+        output_retries: Re-asks allowed when the validator finds problems. `call.generate`
+            sends 0 for a `web=True` call.
         timeout_s: Overrides the tier's timeout, in seconds.
         attempt_timeout_s: Overrides the tier's bound on one wire request, in seconds.
         first_event_timeout_s: Overrides the tier's bound on a streamed reply's first event, in
@@ -564,6 +569,7 @@ class Role:
     gates: tuple[str, ...] = ()
     attempt_timeout_s: float | None = None
     first_event_timeout_s: float | None = None
+    unthink_on_cut: bool = False
 
     def __post_init__(self) -> None:
         _bounds(f"role {self.name!r}", self.attempt_timeout_s, self.first_event_timeout_s)

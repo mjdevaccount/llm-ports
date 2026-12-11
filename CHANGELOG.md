@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- `call.generate(web=True)` sends `output_retries=0` (ADR-0072). A re-ask made a web tier run its
+  whole fetch again with the validator's message as the question. A reply that does not validate
+  is now `invalid` on the first ask.
+
+### Added
+
+- `Role.unthink_on_cut`: a thinking reply the token ceiling cut is asked once more on the same
+  tier with thinking off (ADR-0072). Off by default. Emits `llm_thinking_cut_reasked`.
+
 ## [2.9.0] - 2026-12-11
 
 ### Fixed
