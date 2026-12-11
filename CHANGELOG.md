@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-11
+
 ### Changed
 
 - A tool loop that stops at `max_steps` ends its trace at level WARNING, not ERROR, and emits no
