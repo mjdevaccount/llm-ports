@@ -218,7 +218,33 @@ async def test_tools_become_child_spans_and_events() -> None:
     assert [t["name"] for t in gen.tools] == ["boom", "long", "echo"]
     assert [t["is_error"] for t in gen.tools] == [True, False, False]
     names = _names(events)
-    assert {"llm_tool_failed", "llm_tool_truncated", "llm_max_steps", "llm_call_failed"} <= set(names)
+    assert {"llm_tool_failed", "llm_tool_truncated", "llm_max_steps"} <= set(names)
+
+
+async def test_a_step_cap_ends_the_observation_at_warning_and_is_not_a_failed_call() -> None:
+    tracer = RecordingTracer()
+    hooks, events = _hooks(trace=call.tracer_trace(tracer))
+    script = [Turn.tool("echo", {"x": "1"}), Turn.tool("echo", {"x": "2"})]
+    res = await call.chat(
+        R("c.cap", tier="chat", max_steps=2), messages=[_user("q")], chat=StubChat(script), tools=TOOLS, hooks=hooks
+    )
+    assert res.outcome == "truncated" and res.failure is not None and res.failure.provider_code == "max_steps"
+    ended = tracer.generations[-1].ended
+    assert ended is not None and ended["level"] == "WARNING"
+    assert ended["status_message"].startswith("truncated: ")
+    assert "llm_max_steps" in _names(events) and "llm_call_failed" not in _names(events)
+
+
+async def test_a_length_cut_turn_still_ends_the_observation_in_error() -> None:
+    tracer = RecordingTracer()
+    hooks, events = _hooks(trace=call.tracer_trace(tracer))
+    cut = Turn.failure("truncated", reason="finish_reason=length", provider_code="length")
+    res = await call.chat(
+        R("c.cut", tier="chat"), messages=[_user("q")], chat=StubChat([cut]), tools=TOOLS, hooks=hooks
+    )
+    assert res.outcome == "truncated"
+    ended = tracer.generations[-1].ended
+    assert ended is not None and ended["level"] == "ERROR" and "llm_call_failed" in _names(events)
 
 
 async def test_closing_the_facade_stream_stops_the_call() -> None:

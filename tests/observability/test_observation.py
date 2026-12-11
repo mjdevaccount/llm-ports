@@ -61,6 +61,26 @@ def test_no_update_at_all_is_an_end_with_nothing_claimed() -> None:
     assert s.ends == [{"output": None, "usage": None, "metadata": None}]
 
 
+def test_warn_ends_the_clean_exit_at_warning_with_its_capped_line() -> None:
+    s = _Sink()
+    o = PortObservation(s)
+    o.warn("truncated: " + "x" * 600)
+    o.flush()
+    (end,) = s.ends
+    assert end["level"] == "WARNING" and end["status_message"].startswith("truncated: x")
+    assert len(end["status_message"]) <= 500
+
+
+def test_a_failure_after_warn_still_ends_in_error() -> None:
+    s = _Sink()
+    o = PortObservation(s)
+    o.warn("truncated: the step cap")
+    o.fail(ValueError("boom"))
+    o.flush()
+    (end,) = s.ends
+    assert end["level"] == "ERROR"
+
+
 def test_fail_ends_at_error_level_with_the_capped_reason_line() -> None:
     s = _Sink()
     PortObservation(s).fail(ValueError("x" * 600), {"feature": "f"})

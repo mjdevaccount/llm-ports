@@ -246,7 +246,8 @@ class Generation(Protocol):
                 reported it, or None when it reported neither. The caller decides what unmeasured
                 means; the adapter decides the sink's key names.
             level: "DEFAULT"; "ERROR" for a failed call; "CANCELLED" for a call its caller
-                cancelled (or interrupted).
+                cancelled (or interrupted); "WARNING" for a call that returned what it had at a
+                bound its caller declared (a tool loop's step cap).
             status_message: The error line carried with a level other than "DEFAULT".
             metadata: Extra fields for the sink.
             usage_v2: The call's usage summed over every request (ADR-0019); None when unknown.

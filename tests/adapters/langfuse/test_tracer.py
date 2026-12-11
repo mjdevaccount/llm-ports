@@ -125,6 +125,12 @@ def test_a_half_reported_pair_sends_only_the_measured_side() -> None:
     assert tp.usage_details(None, None) is None
 
 
+def test_a_warning_end_sets_the_warning_level_and_status_message(rig) -> None:
+    _start(rig.client).end(level="WARNING", status_message="truncated: max_steps=5 reached")
+    a = rig.attrs()
+    assert a[OBS + "level"] == "WARNING" and a[OBS + "status_message"] == "truncated: max_steps=5 reached"
+
+
 def test_an_error_end_sets_level_and_status_message(rig) -> None:
     _start(rig.client).end(level="ERROR", status_message="RuntimeError: upstream 500", metadata={"latency_ms": 3})
     a = rig.attrs()

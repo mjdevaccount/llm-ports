@@ -57,7 +57,7 @@ DEFAULT_WARN_HOLD_S = 300
 EVENT = "langfuse_tracer"
 _ERR_CAP = 200
 # The port's levels Langfuse has a level for; DEFAULT is Langfuse's own default and is not sent.
-_LEVELS = {"ERROR": "ERROR", "CANCELLED": "WARNING"}
+_LEVELS = {"ERROR": "ERROR", "CANCELLED": "WARNING", "WARNING": "WARNING"}
 
 
 def usage_details(prompt: int | None, completion: int | None) -> dict[str, int] | None:
@@ -96,8 +96,8 @@ class LangfuseGeneration:
         Usage with neither count reported sends no usage block (and an unreported side is
         omitted, never 0). `cost_details` is sent only when the call's cost is known in dollars;
         otherwise Langfuse's own model pricing may apply, and `metadata.cost_source` says which.
-        `level="ERROR"` sends ERROR and a cancelled call (`"CANCELLED"`) sends WARNING, each with
-        `status_message`. `finish`, `answered` and `failure` already reach the sink as metadata
+        `level="ERROR"` sends ERROR; a cancelled call (`"CANCELLED"`) and a call stopped at its
+        caller's own bound (`"WARNING"`) send WARNING; each with `status_message`. `finish`, `answered` and `failure` already reach the sink as metadata
         on the library's own call path; they are accepted here for the port's signature.
         """
         # `finish`, `answered` and `failure` are carried in the metadata by `generate`.

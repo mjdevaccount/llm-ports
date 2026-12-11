@@ -7,6 +7,20 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- A tool loop that stops at `max_steps` ends its trace at level WARNING, not ERROR, and emits no
+  `llm_call_failed` (ADR-0070). The step cap is the caller's own bound and the tool work is
+  returned, so it is no longer counted with failed calls. The result is unchanged (`truncated`,
+  `provider_code="max_steps"`) and `llm_max_steps` is still emitted. A reply the token ceiling cut
+  stays an error.
+
+### Added
+
+- `PortObservation.warn(status)`: the clean exit then ends the generation at level WARNING with
+  that line. `"WARNING"` joins the levels `Generation.end` documents; the Langfuse tracer sends it
+  and the OpenTelemetry tracer sets no error status for it.
+
 ## [2.7.0] - 2026-12-11
 
 ### Added

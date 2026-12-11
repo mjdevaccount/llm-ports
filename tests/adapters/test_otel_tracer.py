@@ -140,6 +140,13 @@ def test_the_meter_records_the_duration_and_one_counter_per_measured_kind(rig: _
     assert semconv.METRIC_USAGE_CACHE_READ not in m, "an unmeasured kind is never counted"
 
 
+def test_a_warning_end_is_not_an_error_span_even_with_its_failure(rig: _Rig) -> None:
+    capped = ports.failure("truncated", reason="max_steps=5 reached", provider_code="max_steps")
+    rig.open().end(**end_payload(failure=capped, level="WARNING", status_message="truncated: max_steps=5 reached"))
+    s = rig.span()
+    assert semconv.ERROR_TYPE not in s.attributes and s.status.status_code is not StatusCode.ERROR
+
+
 def test_errors_and_cancels_carry_error_type_on_the_duration(rig: _Rig) -> None:
     rig.open().end(**end_payload(level="CANCELLED"))
     rig.open().end(**end_payload(level="ERROR", status_message="boom"))
