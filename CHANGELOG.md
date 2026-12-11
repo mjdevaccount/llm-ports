@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-11
+
 ### Added
 
 - `evals.labels.top_up` and `room`: bring one topic's review queue back up to a backlog of pending
