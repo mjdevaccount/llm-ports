@@ -15,6 +15,9 @@ Invariants:
     - `LastKnown.get` and `GateCache.refresh` never raise: a failed read keeps the last known value,
       is emitted as `market_read_failed` (WARNING), and still marks the value fresh, so the next
       read waits one TTL instead of retrying in a hot loop.
+    - One read at a time: callers that find a value stale together share one read (`get`,
+      `ensure`, `kick`, `latest`). The read runs as its own task, so a caller that is cancelled
+      or times out does not cancel it for the others.
     - `GateCache.check` and `admit` never read the store: they judge the last cached gates. An
       unknown category is admitted.
     - A gate that was never read is not a gate. Until one read succeeds, a category is refused as
@@ -25,11 +28,13 @@ Invariants:
       schedule.
     - A cap is enforced against the cached use count, so a burst can overshoot it by up to one TTL.
 
-Rationale: ADR-0018.
+Rationale: ADR-0018, ADR-0080.
 """
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import time
 from collections.abc import Awaitable, Callable, Mapping
@@ -59,7 +64,7 @@ class LastKnown[T]:
         on_event: Receives `market_read_failed`; without one, the stdlib logger `llm_ports.market`.
     """
 
-    __slots__ = ("_clock", "_emit", "_fresh_until", "_initial", "_known", "_read", "_value", "name", "ttl_s")
+    __slots__ = ("_clock", "_emit", "_flight", "_fresh_until", "_initial", "_known", "_read", "_value", "name", "ttl_s")
 
     def __init__(
         self,
@@ -80,6 +85,7 @@ class LastKnown[T]:
         self._emit = guarded_events(on_event, "llm_ports.market")
         self._fresh_until: float | None = None
         self._known = False
+        self._flight: asyncio.Task[T] | None = None
 
     @property
     def known(self) -> bool:
@@ -97,9 +103,65 @@ class LastKnown[T]:
         return self._fresh_until is not None and self._clock() < self._fresh_until
 
     async def get(self) -> T:
-        """The value: cached while fresh, else read; the last known one when the read fails. Never raises."""
+        """The value: cached while fresh, else read; the last known one when the read fails. Never raises.
+
+        Callers that find the value stale at the same time share ONE read.
+        """
         if self.fresh:
             return self._value
+        return await asyncio.shield(self._shared(asyncio.get_running_loop()))
+
+    async def ensure(self) -> bool:
+        """Wait for the first read instead of judging from nothing; True once a read has succeeded.
+
+        Free once known. Callers before the first read share one read. False means that read
+        failed: the value is still `initial`, and the next call after `ttl_s` reads again.
+        """
+        if not self._known:
+            await self.get()
+        return self._known
+
+    def kick(self) -> bool:
+        """Start one background read when the value is stale; True when one is running.
+
+        For a caller that cannot wait: a sync check on a running loop. False without a running
+        loop, and False while the value is fresh.
+        """
+        if self.fresh:
+            return False
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return False
+        self._shared(loop)
+        return True
+
+    async def latest(self, *, cold_wait_s: float = 0.0) -> T:
+        """The last known value at once, with one background read started when it is stale.
+
+        A caller on a deadline (a metrics scrape) never waits on the store once a read has
+        succeeded. Before that it waits up to `cold_wait_s` for the first read, then gets
+        `initial`; the read keeps running.
+        """
+        if self.fresh:
+            return self._value
+        task = self._shared(asyncio.get_running_loop())
+        if not self._known and cold_wait_s > 0:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(asyncio.shield(task), cold_wait_s)
+        return self._value
+
+    def _shared(self, loop: asyncio.AbstractEventLoop) -> asyncio.Task[T]:
+        """The read in flight on `loop`, started when there is none.
+
+        A task left on another loop (an earlier `asyncio.run`) is never awaited: a new one starts.
+        """
+        task = self._flight
+        if task is None or task.done() or task.get_loop() is not loop:
+            task = self._flight = loop.create_task(self._load())
+        return task
+
+    async def _load(self) -> T:
         try:
             self._value = await self._read()
             self._known = True
@@ -127,6 +189,7 @@ class LastKnown[T]:
         self._value = self._initial
         self._known = False
         self._fresh_until = None
+        self._flight = None
 
 
 @dataclass(frozen=True)
@@ -202,6 +265,21 @@ class GateCache:
     async def refresh(self) -> Mapping[str, Gate]:
         """The gates, read when the cache is stale. Never raises."""
         return await self._cached.get()
+
+    async def ensure(self) -> bool:
+        """Wait for the first read of the gates; True once they are known.
+
+        A process with no boot read calls this before its first `check`, so its first call is
+        judged and not refused as `gate_unread`. Free once known; first callers share one read.
+        """
+        return await self._cached.ensure()
+
+    def kick(self) -> bool:
+        """Start one background read when the cache is stale; True when one is running.
+
+        For the sync path: `check` refused as `gate_unread`, and the caller cannot await.
+        """
+        return self._cached.kick()
 
     def prime(self, gates: Mapping[str, Gate]) -> None:
         """Set the cached gates and mark them fresh (a warm start, a test)."""
