@@ -194,6 +194,7 @@ def request_for(
         label=role.name,
         accept_truncated=role.accept_truncated,
         concurrency_group=None if info is None else (info.group or info.key),
+        priority=role.resolved_priority,
         policy=role.policy if role.policy is not None else tier.wire_policy,
         # a first-event bound is a bound on a stream: a role that sets one is streamed
         stream_internally=role.stream_internally or role.resolved_first_event_timeout_s is not None,

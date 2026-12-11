@@ -106,6 +106,7 @@ def chat_request_for(
         output_retries=role.output_retries,
         label=role.name,
         concurrency_group=None if info is None else (info.group or info.key),
+        priority=role.resolved_priority,
         policy=role.policy if role.policy is not None else tier.wire_policy,
         tool_output_chars=role.tool_output_chars,
     )

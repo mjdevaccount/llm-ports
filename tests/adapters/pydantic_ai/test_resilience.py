@@ -8,8 +8,10 @@ asserts the waits a policy chose without spending them.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import threading
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from typing import Any
 
@@ -259,6 +261,26 @@ async def test_6_cancel_during_backoff_propagates_and_frees_the_slot(monkeypatch
 
 
 # -- 7: the in-process limiter -------------------------------------------------------------------
+
+
+class _Spy:
+    """A limiter that records what each call asked it for."""
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, str]] = []
+
+    @contextlib.asynccontextmanager
+    async def slot(self, group: str, priority: str = "standard") -> AsyncIterator[float]:
+        self.asked.append((group, priority))
+        yield 0.0
+
+
+async def test_7_the_request_s_priority_reaches_the_limiter() -> None:
+    spy = _Spy()
+    gen = _gen(Wire(_ok(), _ok()), limiter=spy)
+    assert (await gen.generate(replace(REQ, priority="interactive"), _Note)).outcome == "ok"
+    assert (await gen.generate(REQ, _Note)).outcome == "ok"
+    assert spy.asked == [("small-chat", "interactive"), ("small-chat", "standard")]
 
 
 async def test_7_three_calls_on_one_slot_run_strictly_one_at_a_time() -> None:

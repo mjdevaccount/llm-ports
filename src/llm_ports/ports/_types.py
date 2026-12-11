@@ -19,7 +19,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from llm_ports.ports._failure import Failure
-from llm_ports.ports._resilience import Deadline, WirePolicy
+from llm_ports.ports._resilience import Deadline, Priority, WirePolicy
 from llm_ports.ports._usage import Answered, Attempt, CallWarning, Cost, Finish, Usage
 from llm_ports.ports.outcomes import Outcome
 
@@ -224,6 +224,7 @@ class GenRequest:
             what an earlier step already spent.
         concurrency_group: The `Limiter` group the call takes a slot in; None means the model id.
         policy: How the adapter retries a wire request; None means the adapter's own default.
+        priority: How urgent the call is; a `Limiter` serves a better class first. `standard` by default.
         stream_internally: Request a stream and assemble it, so a cancelled or timed-out call
             closes a connection the server can act on. Off by default.
         cache_prefix: Ask for a prompt-cache breakpoint after the system text, the call's stable
@@ -247,6 +248,7 @@ class GenRequest:
     policy: WirePolicy | None = None
     stream_internally: bool = False
     cache_prefix: bool = False
+    priority: Priority = "standard"
 
     @property
     def clocks(self) -> Deadline:

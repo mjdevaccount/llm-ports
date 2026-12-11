@@ -317,7 +317,7 @@ class _Bad:
     def answered_from_headers(self, headers: Any) -> Any:
         return (None, None)
 
-    def slot(self, group: str) -> Any:
+    def slot(self, group: str, priority: str = "standard") -> Any:
         raise RuntimeError("no slots")
 
     def start_generation(self, **kw: Any) -> Any:

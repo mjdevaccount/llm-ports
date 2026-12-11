@@ -9,11 +9,13 @@ Rationale: ADR-0001, ADR-0016, ADR-0025.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from typing import Any
 
 from llm_ports.observability._payload import deliver_or_raise, end_payload
 from llm_ports.ports import (
+    PRIORITIES,
     Answered,
     Chunk,
     CitedAnswer,
@@ -37,6 +39,7 @@ from llm_ports.ports import (
     Reranked,
     Reranker,
     Retriever,
+    SlotStore,
     Tracer,
     Usage,
     failure,
@@ -224,14 +227,98 @@ async def check_gateway_reader(make: Callable[[], GatewayReader]) -> tuple[str, 
 
 
 async def check_limiter(make: Callable[[], Limiter]) -> tuple[str, ...]:
-    """A free slot is held at once and released: the wait is a non-negative number of seconds."""
+    """A free slot is held at once and released, under every priority class."""
     lim = make()
     is_instance("is_limiter", lim, Limiter)
     group = f"conformance-{tag()}"
-    for _ in range(2):  # a slot not released would block the second take on a one-slot group
-        async with lim.slot(group) as waited:
+    for priority in PRIORITIES:  # a slot not released would block the next take on a one-slot group
+        try:
+            taking = lim.slot(group, priority)
+        except TypeError as exc:  # a limiter written before a call stated its priority
+            expect("takes_priority", False, f"slot(group, priority) is not accepted: {exc}")
+            raise
+        async with taking as waited:
             expect("wait_is_seconds", isinstance(waited, float | int) and waited >= 0, f"waited {waited!r}")
-    return ("is_limiter", "wait_is_seconds")
+    return ("is_limiter", "takes_priority", "wait_is_seconds")
+
+
+async def check_slot_store(make: Callable[[], SlotStore]) -> tuple[str, ...]:
+    """The `SlotStore` contract, one caller at a time.
+
+    One slot is never held twice; a better class goes first; within a class the first to ask goes
+    first, however often it asks again; a release frees a slot or a place in the queue; groups are
+    counted apart; an entry nobody refreshes lapses (about 0.2 s of real time is spent on that); two
+    free slots serve two waiters in either order.
+
+    Not checked: that two claims racing for the last slot never both take it. That needs the
+    store's own concurrency and is the implementer's to prove.
+    """
+    store = make()
+    is_instance("is_slot_store", store, SlotStore)
+    group, other, short, wide = (f"conformance-{tag()}-{n}" for n in ("a", "b", "c", "d"))
+
+    async def claim(holder: str, rank: int, *, g: str = group, size: int = 1, lease_s: float = 30.0) -> bool:
+        return await store.claim(g, holder, size=size, rank=rank, lease_s=lease_s)
+
+    expect("first_claim_holds", await claim("a", 1) is True, "a free slot was not taken")
+    expect("one_slot_one_holder", await claim("b", 2) is False, "a held slot was taken twice")
+    expect("load_counts", await store.load(group) == (1, 1), f"load = {await store.load(group)}")
+    expect("renew_held", await store.renew(group, "a", lease_s=30.0) is True, "a held slot did not renew")
+    expect("renew_waiting_is_false", await store.renew(group, "b", lease_s=30.0) is False, "a waiter renewed")
+    expect("groups_apart", await claim("a", 1, g=other) is True, "a slot held in one group filled another")
+    await store.release(other, "a")
+    expect("groups_apart", await store.load(group) == (1, 1), "a release in one group reached another")
+
+    expect("better_class_first", await claim("c", 0) is False, "took a held slot")
+    expect("one_slot_one_holder", await claim("d", 2) is False, "a held slot was taken twice")
+    expect("one_slot_one_holder", await claim("b", 2) is False, "a held slot was taken twice")  # b asks again
+    await store.release(group, "a")
+    expect("better_class_first", await claim("b", 2) is False, "served ahead of rank 0")
+    expect("release_hands_on", await claim("c", 0) is True, "a freed slot stayed taken")
+    await store.release(group, "c")
+    expect("first_come_first_served", await claim("d", 2) is False, "a later waiter of the same class went first")
+    expect("first_come_first_served", await claim("b", 2) is True, "asking again cost the first waiter its place")
+
+    expect("better_class_first", await claim("e", 0) is False, "took a held slot")
+    await store.release(group, "e")  # a waiter that gave up
+    await store.release(group, "b")
+    expect("release_leaves_queue", await claim("d", 2) is True, "a released waiter still held its place")
+    await store.release(group, "d")
+    await store.release(group, "nobody")
+    expect("load_counts", await store.load(group) == (0, 0), f"load after release = {await store.load(group)}")
+
+    expect("first_claim_holds", await claim("x", 1, g=short, lease_s=0.05) is True, "a free slot was not taken")
+    expect("one_slot_one_holder", await claim("y", 1, g=short) is False, "a held slot was taken twice")
+    await asyncio.sleep(0.2)
+    expect("lease_lapses", await store.renew(short, "x", lease_s=30.0) is False, "a lapsed slot renewed")
+    expect("lease_lapses", await claim("y", 1, g=short) is True, "a lapsed holder kept its slot")
+    await store.release(short, "y")
+
+    for holder in ("h1", "h2"):
+        expect("first_claim_holds", await claim(holder, 1, g=wide, size=2) is True, "a free slot was not taken")
+    for holder in ("w1", "w2"):
+        expect("one_slot_one_holder", await claim(holder, 1, g=wide, size=2) is False, "a third call got in")
+    await store.release(wide, "h1")
+    await store.release(wide, "h2")
+    expect("free_slots_serve_the_queue", await claim("w2", 1, g=wide, size=2) is True, "a free slot sat idle")
+    expect("free_slots_serve_the_queue", await claim("w1", 1, g=wide, size=2) is True, "a free slot sat idle")
+    await store.release(wide, "w1")
+    await store.release(wide, "w2")
+    return (
+        "is_slot_store",
+        "first_claim_holds",
+        "one_slot_one_holder",
+        "load_counts",
+        "renew_held",
+        "renew_waiting_is_false",
+        "groups_apart",
+        "better_class_first",
+        "first_come_first_served",
+        "release_hands_on",
+        "release_leaves_queue",
+        "lease_lapses",
+        "free_slots_serve_the_queue",
+    )
 
 
 __all__ = [
@@ -248,5 +335,6 @@ __all__ = [
     "check_prompt_source",
     "check_reranker",
     "check_retriever",
+    "check_slot_store",
     "check_tracer",
 ]

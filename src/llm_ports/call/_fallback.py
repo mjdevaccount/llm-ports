@@ -29,11 +29,12 @@ def chain_of(role: Role) -> Iterator[Role]:
     """The role, then the role on each tier its fallback chain reaches, in order.
 
     A fallback tier drops the role's own model override: the override names a model of the role's
-    tier, and a fallback tier's model is its own.
+    tier, and a fallback tier's model is its own. It keeps the priority the call started with: how
+    urgent a call is does not change with the tier that ends up serving it.
     """
     yield role
     for name in _fallback_chain(role.TIERS, role.tier):
-        yield replace(role, tier=name, model=None)
+        yield replace(role, tier=name, model=None, priority=role.resolved_priority)
 
 
 class Route:

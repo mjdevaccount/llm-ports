@@ -53,6 +53,7 @@ from llm_ports.ports import (
     Generated,
     Limiter,
     Pricer,
+    Priority,
     RetryMessage,
     Usage,
     Validator,
@@ -166,10 +167,10 @@ class AdapterCore[R]:
         if callable(close):
             await close()
 
-    def _slot(self, group: str) -> AbstractAsyncContextManager[float]:
+    def _slot(self, group: str, priority: Priority) -> AbstractAsyncContextManager[float]:
         if self._limiter is None:
             return contextlib.nullcontext(0.0)
-        return self._limiter.slot(group)
+        return self._limiter.slot(group, priority)
 
     def _wire(self, policy: WirePolicy | None, model: str, deadline_at: float | None, label: str) -> WireRetry:
         return WireRetry(policy or self._policy, model=model, deadline_at=deadline_at, emit=self._emit, label=label)

@@ -281,7 +281,7 @@ class PydanticAIChat(AdapterCore[ChatRequest], Chat):
         waited: float | None = None
         try:
             async with asyncio.timeout_at(clocks.at):
-                async with self._slot(req.concurrency_group or req.model) as waited_s:
+                async with self._slot(req.concurrency_group or req.model, req.priority) as waited_s:
                     waited = waited_s
                     res = await self._converse(req, output, validate, retry_message, run)
         except TimeoutError:

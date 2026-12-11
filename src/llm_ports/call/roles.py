@@ -91,7 +91,7 @@ from llm_ports.call.models import (
     parse_providers,
 )
 from llm_ports.observability import log_events
-from llm_ports.ports import Deadline, WirePolicy
+from llm_ports.ports import PRIORITIES, Deadline, Priority, WirePolicy, priority_rank
 
 #: The table versions `load_tiers` reads.
 SCHEMA_VERSIONS: tuple[int, ...] = (1, 2)
@@ -120,6 +120,8 @@ class Tier:
             None bounds a request by the call's deadline only. A request that runs past it is a
             retried `timeout` with `phase="attempt"`, so a hung first request leaves the rest
             of the deadline to a retry or a fallback tier. ADR-0068.
+        priority: How urgent the tier's calls are to a `Limiter` (its `priority` key); None for
+            `standard`. ADR-0088.
         first_event_timeout_s: The bound on the wait for a streamed reply's first event (its
             `first_event_timeout` rung), in seconds; None for none. `call.generate` streams a
             role internally when one is set. ADR-0068.
@@ -136,8 +138,11 @@ class Tier:
     table_fingerprint: str | None = field(default=None, compare=False)
     attempt_timeout_s: float | None = None
     first_event_timeout_s: float | None = None
+    priority: Priority | None = None
 
     def __post_init__(self) -> None:
+        if self.priority is not None:
+            priority_rank(self.priority)
         _bounds(f"tier {self.name!r}", self.attempt_timeout_s, self.first_event_timeout_s)
 
     @property
@@ -216,6 +221,7 @@ class TierTable:
                         if t.first_event_timeout_s is not None
                         else {}
                     ),
+                    **({"priority": t.priority} if t.priority is not None else {}),
                 }
                 for n, t in self.tiers.items()
             },
@@ -288,7 +294,7 @@ _DEPRECATED_SELF_HOSTED_KEY = "box"
 #: Sections only a schema 2 table reads; a schema 1 table ignores them.
 _V2_SECTIONS = ("providers", "policies")
 _V2_TIER_KEYS = frozenset(
-    {"model", "timeout", "attempt_timeout", "first_event_timeout", "policy", "fallback", "fallback_on"}
+    {"model", "timeout", "attempt_timeout", "first_event_timeout", "policy", "fallback", "fallback_on", "priority"}
 )
 
 
@@ -423,6 +429,9 @@ def _tier_v2(
     policy = t.get("policy")
     if policy is not None and policy not in policies:
         raise TableInvalid(f"{path}.policy", f"unknown policy {policy!r} (have {sorted(policies)})")
+    priority = t.get("priority")
+    if priority is not None and priority not in PRIORITIES:
+        raise TableInvalid(f"{path}.priority", f"unknown priority {priority!r} (have {list(PRIORITIES)})")
     fallback = _names(t.get("fallback", []), f"{path}.fallback")
     if name in fallback:
         raise TableInvalid(f"{path}.fallback[{fallback.index(name)}]", "a tier cannot fall back to itself")
@@ -447,6 +456,7 @@ def _tier_v2(
         fallback_on=kinds,
         attempt_timeout_s=inner["attempt_timeout"],
         first_event_timeout_s=inner["first_event_timeout"],
+        priority=priority,
     )
 
 
@@ -506,6 +516,7 @@ class Role:
         thinking: The thinking switch sent to a self-hosted tier; off by default. On a hybrid
             thinking model the grammar binds only the content, and reasoning otherwise spends the
             token budget.
+        priority: Overrides the tier's priority for this role; None takes the tier's.
         unthink_on_cut: A thinking reply the token ceiling cut is asked once more on the same
             tier with thinking off, by `call.generate`. A hybrid thinker can spend the whole
             ceiling reasoning and answer nothing; the same request without reasoning answers
@@ -541,7 +552,8 @@ class Role:
             state `cache`.
 
     Raises:
-        ValueError: `tier` is not in `TIERS`, or `gates` names a grader `graders` does not.
+        ValueError: `tier` is not in `TIERS`, `gates` names a grader `graders` does not, or
+            `priority` is not a known class.
     """
 
     TIERS: ClassVar[Mapping[str, Tier]] = {}
@@ -570,9 +582,12 @@ class Role:
     attempt_timeout_s: float | None = None
     first_event_timeout_s: float | None = None
     unthink_on_cut: bool = False
+    priority: Priority | None = None
 
     def __post_init__(self) -> None:
         _bounds(f"role {self.name!r}", self.attempt_timeout_s, self.first_event_timeout_s)
+        if self.priority is not None:
+            priority_rank(self.priority)
         if self.tier not in self.TIERS:
             raise ValueError(f"role {self.name!r}: unknown tier {self.tier!r} (have {sorted(self.TIERS)})")
         ungraded = [g for g in self.gates if g not in self.graders]
@@ -607,6 +622,11 @@ class Role:
         """The role's bound on a streamed reply's first event, else the tier's; None for none."""
         own = self.first_event_timeout_s
         return own if own is not None else self.resolved_tier.first_event_timeout_s
+
+    @property
+    def resolved_priority(self) -> Priority:
+        """The role's priority, else the tier's, else `standard`."""
+        return self.priority or self.resolved_tier.priority or "standard"
 
     def bounded(self, clocks: Deadline) -> Deadline:
         """`clocks` with this role's inner bounds: the same start and total, its attempt and first-event bounds."""

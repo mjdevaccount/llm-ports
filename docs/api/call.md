@@ -38,6 +38,12 @@
     options:
       show_root_heading: false
 
+## `llm_ports.call.resilience`
+
+::: llm_ports.call.resilience
+    options:
+      show_root_heading: false
+
 ## `llm_ports.call.plugins`
 
 ::: llm_ports.call.plugins

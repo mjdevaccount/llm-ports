@@ -17,7 +17,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Literal
 
 from llm_ports.ports._failure import RETRYABLE, FailureKind
 
@@ -213,6 +213,24 @@ class Deadline:
         return left if self.attempt_s is None else min(self.attempt_s, left)
 
 
+#: How urgent a call is to whoever is waiting on it. A `Limiter` serves a better class first.
+Priority = Literal["interactive", "standard", "background"]
+#: The classes, most urgent first.
+PRIORITIES: tuple[Priority, ...] = ("interactive", "standard", "background")
+
+
+def priority_rank(priority: Priority) -> int:
+    """Return the class's place in `PRIORITIES`: 0 is served first.
+
+    Raises:
+        ValueError: `priority` is not one of `PRIORITIES`.
+    """
+    try:
+        return PRIORITIES.index(priority)
+    except ValueError:
+        raise ValueError(f"unknown priority {priority!r} (have {list(PRIORITIES)})") from None
+
+
 class SlotWaitExceeded(Exception):
     """Raised by a `Limiter` whose wait for a slot passed its `max_wait_s`.
 
@@ -229,4 +247,4 @@ class SlotWaitExceeded(Exception):
         self.waited_s = waited_s
 
 
-__all__ = ["Deadline", "RetryRule", "SlotWaitExceeded", "WirePolicy"]
+__all__ = ["PRIORITIES", "Deadline", "Priority", "RetryRule", "SlotWaitExceeded", "WirePolicy", "priority_rank"]
