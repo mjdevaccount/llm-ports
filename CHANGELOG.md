@@ -14,6 +14,15 @@ All notable changes to this project are documented here. The format is based on
   upper-case name the template lacks, a claim the consumer's `Rules.dropped` reports lost) or None.
   `shape_limit` grows with the template and `token_ceiling` is the output-token limit that admits
   every reply the length limit does. (ADR-0079)
+- `market.LastKnown.ensure`, `kick` and `latest`, and `GateCache.ensure` and `kick`: wait for the
+  first read instead of judging from nothing, start a read from sync code, or serve the last known
+  value at once and refresh behind it (with a bounded wait before the first read). (ADR-0080)
+
+### Changed
+
+- `market.LastKnown.get` (and `GateCache.refresh`): callers that find the value stale together
+  share one read. The read runs as its own task, so a caller that is cancelled or times out no
+  longer cancels it. (ADR-0080)
 
 ## [2.13.0] - 2026-12-11
 
