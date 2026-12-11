@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.17.0] - 2026-12-11
+
 ### Added
 
 - `observability.llm_session` and `llm_prompt`: context blocks that name the batch run and the
