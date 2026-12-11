@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-11
+
 ### Added
 
 - `adapters.llamacpp` (the `http` extra): what a llama.cpp server says about itself, behind the
