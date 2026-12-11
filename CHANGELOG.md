@@ -7,8 +7,6 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-## [2.11.0] - 2026-12-11
-
 ### Added
 
 - `OtelTracer(span_attributes=...)`: a consumer's own span attributes, from the generation's name
