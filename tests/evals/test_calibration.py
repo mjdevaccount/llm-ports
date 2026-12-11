@@ -176,3 +176,43 @@ class TestFloors:
     def test_too_few_pairs_never_clear(self) -> None:
         a = cal.Agreement(n=19, agree=1.0, kappa=1.0, ac1=1.0, kappa_low=0.9, kappa_high=1.0)
         assert [x.met for x in cal.Floors(20, 0.6, 0.4).readings(a)] == [False, True, True]
+
+
+class TestStanding:
+    FLOORS = cal.Floors(20, 0.6, 0.4)
+
+    def test_every_floor_met_clears(self) -> None:
+        a = cal.Agreement(n=40, agree=0.9, kappa=0.8, ac1=0.8, kappa_low=0.6, kappa_high=0.95)
+        assert self.FLOORS.standing(a) == "clears" and self.FLOORS.clears(a)
+
+    def test_an_interval_ending_under_the_floor_is_ruled_out(self) -> None:
+        # 54 pairs at 0.11 [-0.02, 0.24]: the sample is read, and it excludes 0.6.
+        a = cal.Agreement(n=54, agree=0.5, kappa=0.11, ac1=0.1, kappa_low=-0.02, kappa_high=0.24)
+        assert self.FLOORS.standing(a) == "ruled_out"
+
+    def test_an_interval_that_still_reaches_the_floor_is_open(self) -> None:
+        a = cal.Agreement(n=30, agree=0.7, kappa=0.45, ac1=0.5, kappa_low=0.2, kappa_high=0.7)
+        assert self.FLOORS.standing(a) == "open"
+
+    def test_too_few_pairs_are_open_whatever_the_interval(self) -> None:
+        a = cal.Agreement(n=19, agree=0.5, kappa=0.1, ac1=0.1, kappa_low=-0.1, kappa_high=0.3)
+        assert self.FLOORS.standing(a) == "open"
+
+    def test_an_undefined_interval_is_never_ruled_out(self) -> None:
+        assert self.FLOORS.standing(cal.Agreement(n=40, agree=1.0, kappa=None, ac1=None)) == "open"
+
+    def test_the_upper_end_at_the_floor_is_open(self) -> None:
+        a = cal.Agreement(n=40, agree=0.6, kappa=0.4, ac1=0.4, kappa_low=0.2, kappa_high=0.6)
+        assert self.FLOORS.standing(a) == "open"
+
+
+class TestReferenceNoun:
+    def test_the_line_names_the_reference_it_was_given(self) -> None:
+        few = cal.trust([("yes", "yes")], require_seeded=False, reference="reference")
+        assert "1 reference-labelled replies" in few.why and "human" not in few.why
+        pairs = [("no", "yes")] * 15 + [("yes", "yes")] * 5 + [("no", "no")] * 10
+        low = cal.trust(pairs, require_seeded=False, reference="reference")
+        assert not low.trusted and "15/20 reference-good replies" in low.why and "human" not in low.why
+
+    def test_the_default_is_a_human(self) -> None:
+        assert "0 human-labelled" in cal.trust([], require_seeded=False).why

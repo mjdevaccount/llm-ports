@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `Floors.standing(agreement)`: `clears`, `open` or `ruled_out` (ADR-0074). `ruled_out` is enough
+  pairs with a 95% interval that ends under `min_kappa`: more grades are not expected to earn
+  trust. `open` is every other agreement that does not clear.
+- `trust(..., reference=...)`: the noun `why` uses for the second label of each pair (ADR-0074).
+  The default, `human`, keeps every existing line.
+
 ## [2.10.0] - 2026-12-11
 
 ### Changed
