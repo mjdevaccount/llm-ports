@@ -131,9 +131,37 @@ class TestRun:
         async def call(i: int) -> Generated[Any]:
             raise KeyError(i)
 
-        with pytest.raises(ExceptionGroup) as exc:
-            await batch.run(call, range(2), concurrency=1)
-        assert isinstance(exc.value.exceptions[0], KeyError)
+        with pytest.raises(KeyError) as exc:
+            await batch.run(call, range(2), concurrency=2)
+        assert isinstance(exc.value.__cause__, ExceptionGroup), "the group is kept as the cause"
+
+    async def test_a_call_that_ends_cancelled_stops_the_run_and_says_so(self) -> None:
+        sent: list[int] = []
+
+        async def call(i: int) -> Generated[Any]:
+            sent.append(i)
+            if i == 1:
+                raise asyncio.CancelledError
+            return Generated(value="x", outcome="ok")
+
+        got = await batch.run(call, range(4), concurrency=1)
+        assert [r.item for r in got.done] == [0] and sent == [0, 1]
+        assert [(d.item, d.result) for d in got.deferred] == [(1, None), (2, None), (3, None)]
+        assert got.stopped == batch.NO_RESULT
+
+    async def test_cancelling_the_run_still_cancels_it(self) -> None:
+        started = asyncio.Event()
+
+        async def call(i: int) -> Generated[Any]:
+            started.set()
+            await asyncio.sleep(60)
+            return Generated(value="x", outcome="ok")
+
+        task = asyncio.ensure_future(batch.run(call, range(2), concurrency=1))
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
 
     async def test_concurrency_below_one_is_refused(self) -> None:
         with pytest.raises(ValueError, match="concurrency"):
@@ -162,9 +190,8 @@ class TestOwnResultType:
         async def call(i: int) -> int:
             return i
 
-        with pytest.raises(ExceptionGroup) as exc:
+        with pytest.raises(TypeError, match="judge="):
             await batch.run(call, range(1), concurrency=1)
-        assert "judge=" in str(exc.value.exceptions[0])
 
     def test_fields_are_flat_for_a_log_line(self) -> None:
         assert batch.Batch(stopped="x").fields() == {

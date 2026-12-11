@@ -39,7 +39,10 @@ charged and not asked again.
   `unmeasured` counting them.
 - **`judge=` and `tokens=`** read a result that is not a `Generated`, for an item whose work is
   several calls (two seeded samples and a vote). Without `judge=` such a result is a `TypeError`.
-- **An exception from `call` propagates** and cancels the calls in flight. `generate` returns a
+- **An exception from `call` propagates** and cancels the calls in flight. It reaches the caller as
+  itself, not as the task group's `ExceptionGroup` (kept as `__cause__`): a producer moving a plain
+  loop onto `run` keeps its `except SomeError`. A call that ends cancelled while nothing cancelled
+  the run stops it with a stated reason. `generate` returns a
   failure and does not raise, so a raise is a bug in the caller's own code around it.
 
 ## Consequences

@@ -7,6 +7,18 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- `call.batch.run` raises what `call` raised, as itself, with the task group that carried it as
+  `__cause__`. It used to raise the `ExceptionGroup`, so a caller's `except SomeError` around a
+  loop it had moved onto `run` stopped matching. (ADR-0087)
+
+### Fixed
+
+- `call.batch.run`: a call that ended cancelled, with nothing cancelling the run, left its item
+  and every later one deferred with `stopped` None. The run now stops with
+  `stopped == batch.NO_RESULT`. Cancelling the run itself still cancels it.
+
 ## [2.19.0] - 2026-12-11
 
 ### Added
