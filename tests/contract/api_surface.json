@@ -435,6 +435,7 @@
   "TurnOptions",
   "Verified",
   "VerifiedVerdict",
+  "batch",
   "chat",
   "chat_request_for",
   "consistency",
@@ -456,6 +457,15 @@
   "tools",
   "tracer_trace",
   "verified"
+ ],
+ "llm_ports.call.batch": [
+  "Batch",
+  "Deferred",
+  "Fate",
+  "OnOutage",
+  "Ran",
+  "fate",
+  "run"
  ],
  "llm_ports.call.consistency": [
   "Consensus",

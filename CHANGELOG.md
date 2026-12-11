@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `call.batch`: `run` runs one call over many items, a few at once, and returns a `Batch` of
+  `done`, `failed` and `deferred`. The first outage (`not_the_input`) stops the run and defers the
+  unsent items; an optional `FailureBudget` does the same for a run of real failures. Tokens are a
+  strict sum. (ADR-0087)
+
 ## [2.18.0] - 2026-12-11
 
 ### Added
