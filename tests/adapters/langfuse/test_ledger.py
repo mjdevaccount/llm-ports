@@ -5,6 +5,7 @@ raises on, a non-JSON body, a body its pydantic model rejects -- reads unreadabl
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections.abc import Callable, Mapping
@@ -355,6 +356,23 @@ def test_the_cut_is_a_bucket_boundary_inside_the_window(
         return datetime(2026, 3, *t, tzinfo=UTC)
 
     assert lg._cut((at(start), at(end)), granularity) == (at(cut) if cut else None)
+
+
+async def test_a_read_past_its_budget_is_unreadable_and_says_why() -> None:
+    async def slow(req: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.2)
+        return served()(req)
+
+    events: list[tuple[int, str, Mapping[str, Any]]] = []
+    led = ledger(slow, events=events, read_budget_s=0.05)
+    assert await led.by_name() is None
+    assert await led.by_day() is None
+    assert await led.last_call() == LastCall(readable=False)
+    assert [(ev, f["error"]) for _lvl, ev, f in events] == [
+        (lg.USAGE_READ_FAILED, "TimeoutError: read budget 0.05s exceeded")
+    ] * 3
+    assert await ledger(slow, read_budget_s=30).by_name() is not None, "the same server inside the budget is a read"
+    assert await ledger(slow).by_name() is not None, "no budget set: no bound"
 
 
 async def test_an_empty_window_is_read_as_empty_not_unreadable() -> None:

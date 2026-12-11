@@ -31,10 +31,12 @@ Rationale: ADR-0043, ADR-0071.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -174,6 +176,9 @@ class LangfuseUsageLedger:
             `timeout_in_seconds` (the SDK default is 60). A read of several requests (`by_name`
             makes up to three) can take a multiple of it.
         max_retries: Retries per request, sent as `max_retries` (the SDK default is 2).
+        read_budget_s: Seconds one whole read (`by_name`, `by_day`, `last_call`) may take across
+            every request it makes, halvings included; past it the read is unreadable and
+            reported as `USAGE_READ_FAILED`. None sets no bound.
         row_limit: The `config.row_limit` asked for; an answer this long is unreadable.
         now: The clock windows end at (UTC-aware).
         on_event: Receives `USAGE_READ_FAILED` and `USAGE_TRUNCATED`; None logs them to the
@@ -182,6 +187,7 @@ class LangfuseUsageLedger:
     Invariants:
         - Every failure reads unreadable (None / `LastCall(readable=False)`), never `[]` or 0.
         - The request budget is always explicit; the SDK's default never applies.
+        - A read that ran out of `read_budget_s` is unreadable, never the sum of the pages it got.
         - One read's sums and its priced counts share one window.
     """
 
@@ -191,6 +197,7 @@ class LangfuseUsageLedger:
         *,
         timeout_s: int = 10,
         max_retries: int = 0,
+        read_budget_s: float | None = None,
         row_limit: int = ROW_LIMIT,
         now: Callable[[], datetime] | None = None,
         on_event: EventHook | None = None,
@@ -199,8 +206,21 @@ class LangfuseUsageLedger:
         self._api = api
         self._options: dict[str, Any] = {"timeout_in_seconds": timeout_s, "max_retries": max_retries}
         self._limit = row_limit
+        self._budget = read_budget_s
         self._now = now or (lambda: datetime.now(UTC))
         self._emit = guarded_events(on_event, _LOGGER)
+
+    @asynccontextmanager
+    async def _within_budget(self) -> AsyncIterator[None]:
+        """Bound one whole read by `read_budget_s`; an expiry raises a `TimeoutError` that says so."""
+        clock = asyncio.timeout(self._budget)
+        try:
+            async with clock:
+                yield
+        except TimeoutError:
+            if not clock.expired():
+                raise
+            raise TimeoutError(f"read budget {self._budget:g}s exceeded") from None
 
     def _window(self, hours: float) -> tuple[datetime, datetime]:
         end = self._now()
@@ -304,15 +324,16 @@ class LangfuseUsageLedger:
             A failed priced read counts every call unpriced. Never raises.
         """
         try:
-            win = self._window(hours)
-            rows = await self.fetch_buckets(
-                win, ["name", "providedModelName"], [*_CORE, ("latency", "avg")], granularity="hour"
-            )
-            errs = await self.fetch(query(win, ["name"], [("count", "count")], filters=[_ERROR_LEVEL]))
-            if rows is None or errs is None:
-                return None
-            n_err = {e.get("name"): int(_num(e.get("count_count"))) for e in errs}
-            return rollup_names([_row(r) for r in rows], errors=n_err, priced=await self._priced(win))
+            async with self._within_budget():
+                win = self._window(hours)
+                rows = await self.fetch_buckets(
+                    win, ["name", "providedModelName"], [*_CORE, ("latency", "avg")], granularity="hour"
+                )
+                errs = await self.fetch(query(win, ["name"], [("count", "count")], filters=[_ERROR_LEVEL]))
+                if rows is None or errs is None:
+                    return None
+                n_err = {e.get("name"): int(_num(e.get("count_count"))) for e in errs}
+                return rollup_names([_row(r) for r in rows], errors=n_err, priced=await self._priced(win))
         except Exception as exc:  # a non-finite value, a window no clock can hold: unreadable
             self._failed(exc)
             return None
@@ -328,16 +349,17 @@ class LangfuseUsageLedger:
             Never raises.
         """
         try:
-            win = self._window(days * 24.0)
-            rows = await self.fetch_buckets(
-                win,
-                ["name", "providedModelName"],
-                [*_CORE, ("inputTokens", "sum"), ("outputTokens", "sum")],
-                granularity="day",
-            )
-            if rows is None:
-                return None
-            return rollup_days([_row(r) for r in rows], priced=await self._priced(win))
+            async with self._within_budget():
+                win = self._window(days * 24.0)
+                rows = await self.fetch_buckets(
+                    win,
+                    ["name", "providedModelName"],
+                    [*_CORE, ("inputTokens", "sum"), ("outputTokens", "sum")],
+                    granularity="day",
+                )
+                if rows is None:
+                    return None
+                return rollup_days([_row(r) for r in rows], priced=await self._priced(win))
         except Exception as exc:
             self._failed(exc)
             return None
@@ -353,7 +375,8 @@ class LangfuseUsageLedger:
             unreadable. Never raises.
         """
         try:
-            rows = await self.fetch_buckets(self._window(hours), [], [("count", "count")], granularity="minute")
+            async with self._within_budget():
+                rows = await self.fetch_buckets(self._window(hours), [], [("count", "count")], granularity="minute")
         except Exception as exc:
             self._failed(exc)
             return LastCall(readable=False)
