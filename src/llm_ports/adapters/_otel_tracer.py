@@ -21,8 +21,12 @@ Invariants:
     - A tool execution of a chat call is an INTERNAL child span `execute_tool {name}` with
       `gen_ai.tool.name` and `gen_ai.tool.call.id`, timed by the tool's own duration.
     - Never raises; each generation ends its span once.
+    - A consumer's own span attributes come from `span_attributes(name, metadata)` at open. The hook
+      never sees the input; a key in a reserved namespace (`gen_ai.`, `llm_ports.`, `error.`) or
+      already set by the library is dropped; a hook that raises adds nothing. Span only, never a
+      metric dimension.
 
-Rationale: ADR-0007, ADR-0025.
+Rationale: ADR-0007, ADR-0025, ADR-0075.
 """
 
 from __future__ import annotations
@@ -53,6 +57,10 @@ _USAGE: tuple[tuple[str, str, str], ...] = (
     ("cache_write", semconv.USAGE_CACHE_WRITE, semconv.METRIC_USAGE_CACHE_WRITE),
     ("reasoning", semconv.USAGE_REASONING, semconv.METRIC_USAGE_REASONING),
 )
+#: Attribute-key prefixes a `span_attributes` hook may not write: the conventions' and the library's.
+RESERVED_PREFIXES = ("gen_ai.", "llm_ports.", "error.")
+#: `span_attributes`: `(name, opening metadata)` to the consumer's own attributes for that span.
+SpanAttributes = Callable[[str, Mapping[str, Any]], Mapping[str, Any]]
 # Opening-metadata keys copied to library attributes.
 _OPEN_META = (("role", semconv.ROLE), ("pack", semconv.PACK))
 
@@ -79,6 +87,9 @@ class OtelTracer:
         meter_provider: When given, the duration histogram and token counters are recorded on it.
         semconv: The attribute-name set; only `"pinned"` (`observability.semconv`) exists.
         clock: A monotonic clock for the duration metric, injectable for tests.
+        span_attributes: Called once per generation with its name and opening metadata; returns the
+            consumer's own attributes for the span (a cost dimension, a tenant). See the module
+            docstring for what is dropped.
     """
 
     def __init__(
@@ -88,6 +99,7 @@ class OtelTracer:
         *,
         semconv: Literal["pinned"] = "pinned",
         clock: Callable[[], float] = time.monotonic,
+        span_attributes: SpanAttributes | None = None,
     ) -> None:
         if semconv != "pinned":
             raise ValueError(f"semconv must be 'pinned', not {semconv!r}")
@@ -95,6 +107,21 @@ class OtelTracer:
         self._tracer = provider.get_tracer(_SCOPE)
         self._meters = _Meters(meter_provider) if meter_provider is not None else None
         self._clock = clock
+        self._span_attributes = span_attributes
+
+    def _own(self, name: str, metadata: Mapping[str, Any], taken: Mapping[str, Any]) -> dict[str, Any]:
+        """Return the hook's attributes that may be set: none reserved, none the library already set."""
+        if self._span_attributes is None:
+            return {}
+        try:
+            got = dict(self._span_attributes(name, metadata))
+        except Exception:  # a consumer's hook never takes the span, or the call, with it
+            return {}
+        return {
+            k: v
+            for k, v in got.items()
+            if isinstance(k, str) and v is not None and k not in taken and not k.startswith(RESERVED_PREFIXES)
+        }
 
     def start_generation(
         self,
@@ -117,6 +144,7 @@ class OtelTracer:
         if session_id is not None:
             attrs[semconv.CONVERSATION_ID] = session_id
         attrs.update({key: str(metadata[m]) for m, key in _OPEN_META if metadata.get(m) is not None})
+        attrs.update(self._own(name, metadata, attrs))
         try:
             span = self._tracer.start_span(f"{operation} {model}", kind=SpanKind.CLIENT, attributes=attrs)
         except Exception:
