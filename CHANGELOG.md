@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-11
+
 ### Fixed
 
 - `LangfuseUsageLedger` reads a long window instead of refusing it (ADR-0071). A time-bucketed page
