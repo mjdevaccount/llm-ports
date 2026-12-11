@@ -7,8 +7,6 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-## [2.13.0] - 2026-12-11
-
 ### Added
 
 - `grounding.restyle`: a model's rephrasing of a line that code rendered, accepted only when it adds
