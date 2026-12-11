@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `observability.llm_session` and `llm_prompt`: context blocks that name the batch run and the
+  managed prompt a generation belongs to, read back with `current_session` and `current_prompt`
+  by the code that opens an observation. (ADR-0083)
+- `observability.caller_hint`: the nearest caller outside the library and the consumer's skip
+  paths, for a call that reached the tracer with no category. Never raises. (ADR-0083)
+- `call.graders.declared_nulls`: the paths where a None is an answer, listed by the prompt pack
+  and typed nullable by the output model. (ADR-0084)
+
 ## [2.16.0] - 2026-12-11
 
 ### Added

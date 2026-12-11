@@ -222,6 +222,24 @@ def nullable_paths(model: type[BaseModel], prefix: str = "", _seen: frozenset[ty
     return frozenset(out)
 
 
+def declared_nulls(listed: Iterable[str], model: type[BaseModel] | None) -> frozenset[str]:
+    """Return the paths where None is an answer: listed by the prompt and typed nullable by `model`.
+
+    A prompt pack lists the paths its prompt asks for null on (`PackManifest.nullable`); the output
+    model says which fields admit None at all. A path counts only when both agree, so a path left
+    on the list after the model stopped typing it nullable is not exempted.
+
+    Args:
+        listed: The index-free paths the prompt makes nullable.
+        model: The declared output model, or None when the reply has no model.
+
+    Returns:
+        The listed paths `nullable_paths(model)` also holds; empty with no model or nothing listed.
+    """
+    allowed = frozenset(listed)
+    return allowed & nullable_paths(model) if allowed and model is not None else frozenset()
+
+
 def schema_complete(
     _prompt: str,
     value: Any,
@@ -502,6 +520,7 @@ __all__ = [
     "CallScore",
     "board_graders",
     "cites_url",
+    "declared_nulls",
     "echo",
     "graders_for_inputs",
     "is_grounded",
