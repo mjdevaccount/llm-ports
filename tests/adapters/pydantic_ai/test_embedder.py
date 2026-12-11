@@ -326,3 +326,46 @@ async def test_a_wire_policy_retries_only_its_kinds_and_retry_is_its_alias() -> 
     assert res.outcome == "unavailable" and res.retries == 0 and calls == [1], "server is not in this policy"
     with pytest.raises(ValueError, match="at most one"):
         _embedder(_wire([]), policy=only_429, retry=NO_WAIT)
+
+
+# -- the limiter ---------------------------------------------------------------------------------
+
+
+async def test_each_batch_takes_one_slot_under_the_embedder_s_class() -> None:
+    from llm_ports.call.resilience import LocalLimiter
+
+    asked: list[tuple[str, str]] = []
+    inner = LocalLimiter({"embeddings": 1, "embed-pool": 1})
+
+    class Spy:
+        def slot(self, group: str, priority: str = "standard") -> Any:
+            asked.append((group, priority))
+            return inner.slot(group, priority)  # type: ignore[arg-type]
+
+    calls: list[dict[str, Any]] = []
+    res = await _embedder(_wire(calls), batch_size=2, limiter=Spy(), priority="background").embed(list("abcde"))
+    assert res.ok and len(calls) == 3
+    assert asked == [("embeddings", "background")] * 3
+    assert inner.free("embeddings") == 1
+
+    asked.clear()
+    assert (await _embedder(_wire([]), limiter=Spy(), group="embed-pool").embed(["a"])).ok
+    assert asked == [("embed-pool", "standard")]
+
+
+async def test_a_slot_wait_past_its_bound_is_rate_limited_and_sends_nothing() -> None:
+    from llm_ports.call.resilience import LocalLimiter
+
+    limiter = LocalLimiter({"embeddings": 1}, max_wait_s=0.01)
+    calls: list[dict[str, Any]] = []
+    async with limiter.slot("embeddings"):
+        res = await _embedder(_wire(calls), limiter=limiter).embed(["a"])
+    assert res.outcome == "unavailable" and res.vectors == () and calls == []
+    assert res.failure is not None and res.failure.kind == "rate_limited"
+    assert res.failure.provider_code == "local_limiter"
+    assert limiter.free("embeddings") == 1
+
+
+def test_an_unknown_priority_is_refused_at_construction() -> None:
+    with pytest.raises(ValueError, match="unknown priority"):
+        _embedder(_wire([]), priority="urgent")

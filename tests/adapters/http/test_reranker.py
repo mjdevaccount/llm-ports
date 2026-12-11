@@ -254,3 +254,47 @@ async def test_an_invalid_url_is_named_never_raised() -> None:
     rr = HttpReranker("http://host.example/" + chr(0) + "rerank", "rr-model", transport=_server([]))
     res = await rr.rerank("q", DOCS)
     assert res.outcome != "ok" and res.failure is not None and "InvalidURL" in (res.reason or "")
+
+
+# -- the limiter ---------------------------------------------------------------------------------
+
+_ONE = [{"index": 0, "relevance_score": 0.5}]
+
+
+async def test_a_call_takes_one_slot_under_the_reranker_s_class() -> None:
+    from llm_ports.call.resilience import LocalLimiter
+
+    asked: list[tuple[str, str]] = []
+    inner = LocalLimiter({"rr-model": 1, "pool": 1})
+
+    class Spy:
+        def slot(self, group: str, priority: str = "standard"):
+            asked.append((group, priority))
+            return inner.slot(group, priority)
+
+    rr = HttpReranker(URL, "rr-model", transport=_server(_ONE), limiter=Spy(), priority="interactive")
+    assert (await rr.rerank("q", ["alpha"])).ok
+    pooled = HttpReranker(URL, "rr-model", transport=_server(_ONE), limiter=Spy(), group="pool")
+    assert (await pooled.rerank("q", ["alpha"])).ok
+    assert (await pooled.rerank("q", [])).ok  # nothing to send takes no slot
+    assert asked == [("rr-model", "interactive"), ("pool", "standard")]
+    assert inner.free("rr-model") == 1 and inner.free("pool") == 1
+
+
+async def test_a_slot_wait_past_its_bound_is_rate_limited_and_sends_nothing() -> None:
+    from llm_ports.call.resilience import LocalLimiter
+
+    limiter = LocalLimiter({"rr-model": 1}, max_wait_s=0.01)
+    seen: list = []
+    rr = HttpReranker(URL, "rr-model", transport=_server(_ONE, seen=seen), limiter=limiter)
+    async with limiter.slot("rr-model"):
+        res = await rr.rerank("q", ["alpha"])
+    assert res.outcome == "unavailable" and res.scores == () and seen == []
+    assert res.failure is not None and res.failure.kind == "rate_limited"
+    assert res.failure.provider_code == "local_limiter"
+    assert limiter.free("rr-model") == 1
+
+
+def test_an_unknown_priority_is_refused_at_construction() -> None:
+    with pytest.raises(ValueError, match="unknown priority"):
+        HttpReranker(URL, "rr-model", priority="urgent")  # type: ignore[arg-type]
