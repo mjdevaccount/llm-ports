@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `evals.labels.top_up` and `room`: bring one topic's review queue back up to a backlog of pending
+  replies, never past it. Candidates are read only when the queue has room, and a failed queue
+  read, candidate read or write is a `TopUp.reason`.
+- `evals.labels.by_labeller` and `by_grader`: one judge model's `(judge, reference)` pairs pooled
+  over every topic, against the human and against each declared stronger grader on the replies no
+  human labelled.
+- `evals.labels.lost`: the labels a surface reported given that the store no longer holds. (ADR-0082)
+
 ## [2.15.0] - 2026-12-11
 
 ### Added
