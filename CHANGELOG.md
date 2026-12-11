@@ -9,6 +9,9 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- `prompts.output_type(pack, import_roots=...)`: the type a pack's `output_schema` names, by
+  `resolve`'s rule (ADR-0026), for a caller that holds no grader registry. None for a pack that
+  names none.
 - `Floors.standing(agreement)`: `clears`, `open` or `ruled_out` (ADR-0074). `ruled_out` is enough
   pairs with a 95% interval that ends under `min_kappa`: more grades are not expected to earn
   trust. `open` is every other agreement that does not clear.

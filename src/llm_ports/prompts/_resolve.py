@@ -104,6 +104,24 @@ def schema_sha(output: type[BaseModel] | type[JsonOutput]) -> str:
     return byte_sha([("output_schema", canon.encode())])
 
 
+def output_type(pack: Pack, *, import_roots: Sequence[str] = ()) -> type[BaseModel] | type[JsonOutput] | None:
+    """Return the type the pack's `output_schema` names, or None for a pack that names none.
+
+    The one pointer of `resolve`, for a caller that needs the reply's type and holds no grader
+    registry (a grader reading the pack it grades). Same rule as `resolve`: imported only from a
+    module under one of `import_roots`.
+
+    Raises:
+        PromptPackInvalid: The module is under no root, does not import, or the attribute is not a
+            pydantic model or a `JsonOutput`. The message names the pack and the cause.
+
+    Invariants:
+        - Not cached: a pointer that does not resolve raises on every call.
+    """
+    path = pack.manifest.output_schema
+    return _import(pack, path, import_roots) if path else None
+
+
 def _grader(pack: Pack, name: str, registry: GraderRegistry | Registry | None) -> AnyGrader:
     if registry is None:
         raise _invalid(pack, "graders", f"{name!r} cannot resolve: no grader registry was passed")
@@ -143,10 +161,10 @@ def resolve(
         PromptPackInvalid: A pointer does not resolve; the message names the pack and the field.
     """
     m = pack.manifest
-    output = _import(pack, m.output_schema, import_roots) if m.output_schema else None
+    output = output_type(pack, import_roots=import_roots)
     graders = {name: _grader(pack, name, registry) for name in m.graders}
     golden = _golden(pack, m.golden) if m.golden else None
     return ResolvedPack(pack, output, graders, golden, schema_sha(output) if output else None)
 
 
-__all__ = ["AnyGrader", "GraderRegistry", "Registry", "ResolvedPack", "resolve", "schema_sha"]
+__all__ = ["AnyGrader", "GraderRegistry", "Registry", "ResolvedPack", "output_type", "resolve", "schema_sha"]

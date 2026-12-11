@@ -16,7 +16,15 @@ from llm_ports.prompts._packs import (
     unevaluated,
 )
 from llm_ports.prompts._repo import RepoPromptSource
-from llm_ports.prompts._resolve import AnyGrader, GraderRegistry, Registry, ResolvedPack, resolve, schema_sha
+from llm_ports.prompts._resolve import (
+    AnyGrader,
+    GraderRegistry,
+    Registry,
+    ResolvedPack,
+    output_type,
+    resolve,
+    schema_sha,
+)
 
 __all__ = [
     "MANIFEST",
@@ -33,6 +41,7 @@ __all__ = [
     "byte_sha",
     "content_sha",
     "load",
+    "output_type",
     "registry",
     "resolve",
     "scan",
