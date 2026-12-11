@@ -9,6 +9,7 @@ from llm_ports.testing._chat import STUB_CHAT_MODEL, StubChat, ToolCall, Turn, r
 from llm_ports.testing._clock import FakeClock
 from llm_ports.testing._generator import STUB_MODEL, Reply, ScriptedReply, StubGenerator
 from llm_ports.testing._live import LiveRequestBlocked, block_live_requests, is_loopback
+from llm_ports.testing._slots import MemorySlotStore
 from llm_ports.testing._stubs import (
     RecordedGeneration,
     RecordingTracer,
@@ -26,6 +27,7 @@ __all__ = [
     "ContractViolation",
     "FakeClock",
     "LiveRequestBlocked",
+    "MemorySlotStore",
     "RecordedGeneration",
     "RecordingTracer",
     "Reply",

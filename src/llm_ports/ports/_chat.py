@@ -23,7 +23,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from llm_ports.ports._resilience import Deadline, WirePolicy
+from llm_ports.ports._resilience import Deadline, Priority, WirePolicy
 from llm_ports.ports._types import Generated
 from llm_ports.ports._usage import Finish, Usage
 
@@ -161,6 +161,7 @@ class ChatRequest:
         deadline: The call's clocks; None means `Deadline(total_s=timeout_s)`.
         timeout_s: The call's bound when `deadline` is None, in seconds.
         concurrency_group: The `Limiter` group; None means the model id.
+        priority: How urgent the call is; a `Limiter` serves a better class first. `standard` by default.
         cache_system: Ask for a cache breakpoint after the system prompt (ADR-0024).
         cache_tools: Ask for a cache breakpoint after the tool definitions.
         label: The call's name in an adapter's logs.
@@ -195,6 +196,7 @@ class ChatRequest:
     policy: WirePolicy | None = None
     tool_output_chars: int | None = None
     streamed: bool = True
+    priority: Priority = "standard"
 
     def __post_init__(self) -> None:
         if self.max_steps < 1:

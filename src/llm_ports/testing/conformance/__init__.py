@@ -37,6 +37,7 @@ from llm_ports.testing.conformance._ports import (
     check_prompt_source,
     check_reranker,
     check_retriever,
+    check_slot_store,
     check_tracer,
 )
 
@@ -53,6 +54,7 @@ CHECKS: Mapping[str, Callable[..., Any]] = {
     "Grounder": check_grounder,
     "Judge": check_judge,
     "Limiter": check_limiter,
+    "SlotStore": check_slot_store,
     "ModelRegistry": check_model_registry,
     "Pricer": check_pricer,
     "Probe": check_probe,
@@ -87,6 +89,7 @@ __all__ = [
     "check_reranker",
     "check_retriever",
     "check_run_ledger",
+    "check_slot_store",
     "check_token_counter",
     "check_tracer",
     "check_unavailable_model_registry",

@@ -37,6 +37,7 @@ from llm_ports.ports import (
     Reranked,
     Reranker,
     Retriever,
+    SlotStore,
     Tracer,
     Usage,
     failure,
@@ -234,6 +235,44 @@ async def check_limiter(make: Callable[[], Limiter]) -> tuple[str, ...]:
     return ("is_limiter", "wait_is_seconds")
 
 
+async def check_slot_store(make: Callable[[], SlotStore]) -> tuple[str, ...]:
+    """One slot is never held twice, a release hands it on, and a better class goes first.
+
+    A lapsed lease is not checked here: it needs the store's own clock.
+    """
+    store = make()
+    is_instance("is_slot_store", store, SlotStore)
+    group = f"conformance-{tag()}"
+
+    async def claim(holder: str, rank: int) -> bool:
+        return await store.claim(group, holder, size=1, rank=rank, lease_s=30.0)
+
+    expect("first_claim_holds", await claim("a", 1) is True, "a free slot was not taken")
+    expect("one_slot_one_holder", await claim("b", 2) is False, "a held slot was taken twice")
+    expect("load_counts", await store.load(group) == (1, 1), f"load = {await store.load(group)}")
+    expect("renew_held", await store.renew(group, "a", lease_s=30.0) is True, "a held slot did not renew")
+    expect("renew_waiting_is_false", await store.renew(group, "b", lease_s=30.0) is False, "a waiter renewed")
+    expect("better_class_first", await claim("c", 0) is False, "took a held slot")
+    await store.release(group, "a")
+    expect("better_class_first", await claim("b", 2) is False, "served ahead of rank 0")
+    expect("better_class_first", await claim("c", 0) is True, "the head did not get it")
+    await store.release(group, "c")
+    expect("release_hands_on", await claim("b", 2) is True, "a freed slot stayed taken")
+    await store.release(group, "b")
+    await store.release(group, "nobody")
+    expect("load_counts", await store.load(group) == (0, 0), f"load after release = {await store.load(group)}")
+    return (
+        "is_slot_store",
+        "first_claim_holds",
+        "one_slot_one_holder",
+        "load_counts",
+        "renew_held",
+        "renew_waiting_is_false",
+        "better_class_first",
+        "release_hands_on",
+    )
+
+
 __all__ = [
     "check_citer",
     "check_embedder",
@@ -248,5 +287,6 @@ __all__ = [
     "check_prompt_source",
     "check_reranker",
     "check_retriever",
+    "check_slot_store",
     "check_tracer",
 ]

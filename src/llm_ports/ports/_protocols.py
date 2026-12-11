@@ -49,6 +49,7 @@ from typing import Any, Literal, Protocol, TypedDict, cast, runtime_checkable
 
 from llm_ports.ports._chat import ChatRequest, Finished, Message, StreamEvent, Tool
 from llm_ports.ports._failure import Failure
+from llm_ports.ports._resilience import Priority
 from llm_ports.ports._types import (
     Chunk,
     CitedAnswer,
@@ -442,22 +443,67 @@ class GatewayReader(Protocol):
 
 @runtime_checkable
 class Limiter(Protocol):
-    """In-process concurrency: at most N calls at once to one group of models.
+    """Concurrency: at most N calls at once to one group of models.
 
     A call takes a slot INSIDE its deadline and OUTSIDE its retry loop: waiting spends the caller's
-    deadline, and a retry keeps the slot it holds. Cross-process limits stay with whatever is in
-    front of the model (a gateway answers 429 and the wire policy waits).
+    deadline, and a retry keeps the slot it holds. `LocalLimiter` counts one process;
+    `SharedLimiter` counts every process that shares its `SlotStore`.
 
-    Rationale: ADR-0021.
+    Rationale: ADR-0021, ADR-0088.
     """
 
-    def slot(self, group: str) -> AbstractAsyncContextManager[float]:
+    def slot(self, group: str, priority: Priority = "standard") -> AbstractAsyncContextManager[float]:
         """Hold one slot of `group` for the block; the value is the seconds waited for it.
+
+        Among calls waiting for the same group, a better `priority` class is served first, and
+        calls of one class in the order they arrived.
 
         Raises:
             SlotWaitExceeded: The wait passed the limiter's bound; the adapter reports
                 `rate_limited` / `local_limiter`.
         """
+        ...
+
+
+@runtime_checkable
+class SlotStore(Protocol):
+    """Where the processes sharing one model backend count the slots they hold and wait for.
+
+    The store keeps one entry per `holder` in a `group`: waiting, or holding a slot. Every entry
+    lapses `lease_s` after it was last written, on the store's own clock, so a process that died
+    frees its slot and leaves the queue without anyone releasing it. `SharedLimiter` is the only
+    caller.
+
+    Invariants an implementation keeps:
+        - `claim` is atomic per group: two concurrent claims never both take the last slot.
+        - A lapsed entry counts as absent in every method.
+        - Waiting entries are ordered by `rank`, then by the time the holder FIRST claimed; a
+          repeated claim keeps that time.
+
+    Rationale: ADR-0088.
+    """
+
+    async def claim(self, group: str, holder: str, *, size: int, rank: int, lease_s: float) -> bool:
+        """Join or stay in the queue of `group` and take a slot when it is this holder's turn.
+
+        It is this holder's turn when fewer than `size` live entries hold a slot and no live
+        waiting entry is ordered before it. Each call refreshes the holder's lease.
+
+        Returns:
+            True when the holder now holds a slot; False while it waits.
+        """
+        ...
+
+    async def renew(self, group: str, holder: str, *, lease_s: float) -> bool:
+        """Refresh a held slot's lease; False when the holder no longer holds one (it lapsed)."""
+        ...
+
+    async def release(self, group: str, holder: str) -> None:
+        """Drop the holder's entry, held or waiting. Unknown holders are ignored."""
+        ...
+
+    async def load(self, group: str) -> tuple[int, int]:
+        """Return `(held, waiting)`: the live entries of `group` in each state."""
         ...
 
 

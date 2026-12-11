@@ -54,10 +54,19 @@ from llm_ports.ports._protocols import (
     PromptSource,
     Reranker,
     Retriever,
+    SlotStore,
     TokenCounter,
     Tracer,
 )
-from llm_ports.ports._resilience import Deadline, RetryRule, SlotWaitExceeded, WirePolicy
+from llm_ports.ports._resilience import (
+    PRIORITIES,
+    Deadline,
+    Priority,
+    RetryRule,
+    SlotWaitExceeded,
+    WirePolicy,
+    priority_rank,
+)
 from llm_ports.ports._tally import NOT_THE_INPUT_OUTCOMES, measured_tokens, not_the_input, strict_sum
 from llm_ports.ports._types import (
     Chunk,
@@ -95,6 +104,7 @@ __all__ = [
     "NOT_THE_INPUT_OUTCOMES",
     "OMITTED_MARKER",
     "OUTCOME_FOR",
+    "PRIORITIES",
     "RETRYABLE",
     "Answered",
     "Attempt",
@@ -144,6 +154,7 @@ __all__ = [
     "PartKind",
     "Phase",
     "Pricer",
+    "Priority",
     "Probe",
     "Prompt",
     "PromptSource",
@@ -154,6 +165,7 @@ __all__ = [
     "RetryMessage",
     "RetryRule",
     "Seed",
+    "SlotStore",
     "SlotWaitExceeded",
     "StepFinished",
     "StreamEvent",
@@ -176,5 +188,6 @@ __all__ = [
     "measured_tokens",
     "not_the_input",
     "outcomes",
+    "priority_rank",
     "strict_sum",
 ]

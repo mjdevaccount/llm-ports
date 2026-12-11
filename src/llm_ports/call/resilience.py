@@ -2,7 +2,8 @@
 
 One wire request: `WirePolicy` (a `RetryRule` per retryable `FailureKind`) says how an adapter
 retries it; the adapter's own loop is the only retry owner (ADR-0021). One call: `Deadline` bounds
-it on the clock. One process: `LocalLimiter` caps how many calls run at once per group of models.
+it on the clock. One process: `LocalLimiter` caps how many calls run at once per group of models;
+`SharedLimiter` does the same across every process on one `SlotStore`.
 One long run: `FailureBudget` turns "skip and go on" into "stop".
 
 `WirePolicy`, `RetryRule` and `Deadline` are port value types (a `GenRequest` carries them),
@@ -36,12 +37,23 @@ request timed out twice, because a single failed item read as "the embedder is d
 from __future__ import annotations
 
 import asyncio
+import heapq
 import weakref
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
-from llm_ports.ports import RETRYABLE, Deadline, Limiter, RetryRule, SlotWaitExceeded, WirePolicy
+from llm_ports.call._shared import SharedLimiter
+from llm_ports.ports import (
+    RETRYABLE,
+    Deadline,
+    Limiter,
+    Priority,
+    RetryRule,
+    SlotWaitExceeded,
+    WirePolicy,
+    priority_rank,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +99,42 @@ class RetryPolicy:
         return WirePolicy(rules=dict.fromkeys(sorted(RETRYABLE), rule))
 
 
+class _Lane:
+    """One group's slots on one event loop: a free count and the calls waiting, best class first."""
+
+    __slots__ = ("free", "seq", "waiting")
+
+    def __init__(self, size: int) -> None:
+        self.free = size
+        self.seq = 0
+        self.waiting: list[tuple[int, int, asyncio.Future[None]]] = []
+
+    async def take(self, rank: int) -> None:
+        if self.free > 0 and not self.waiting:
+            self.free -= 1
+            return
+        self.seq += 1
+        entry = (rank, self.seq, asyncio.get_running_loop().create_future())
+        heapq.heappush(self.waiting, entry)
+        try:
+            await entry[2]
+        except BaseException:
+            if entry[2].done() and not entry[2].cancelled():
+                self.give()  # the slot was handed over as the wait was cancelled: pass it on
+            else:
+                self.waiting.remove(entry)
+                heapq.heapify(self.waiting)
+            raise
+
+    def give(self) -> None:
+        while self.waiting:
+            _, _, fut = heapq.heappop(self.waiting)
+            if not fut.done():
+                fut.set_result(None)
+                return
+        self.free += 1
+
+
 class LocalLimiter:
     """The in-process `Limiter`: at most `slots[group]` calls at once per group, per event loop.
 
@@ -101,9 +149,11 @@ class LocalLimiter:
 
     Invariants:
         - A slot is released when the block exits, by return, exception or cancellation.
-        - Two event loops never share a semaphore.
+        - Two event loops never share a lane.
+        - A freed slot goes to the waiting call of the best priority class, and within a class to
+          the one that has waited longest. A lower class can wait as long as better ones arrive.
 
-    Rationale: ADR-0021.
+    Rationale: ADR-0021, ADR-0088.
     """
 
     def __init__(
@@ -114,7 +164,7 @@ class LocalLimiter:
         self._slots = dict(slots)
         self._default = default
         self._max_wait_s = max_wait_s
-        self._sems: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Semaphore]] = (
+        self._lanes: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, _Lane]] = (
             weakref.WeakKeyDictionary()
         )
 
@@ -127,32 +177,42 @@ class LocalLimiter:
         n = self.size(group)
         if n is None:
             return None
-        sem = self._sems.get(asyncio.get_running_loop(), {}).get(group)
-        return n if sem is None else sem._value  # asyncio exposes no public count
+        lane = self._lanes.get(asyncio.get_running_loop(), {}).get(group)
+        return n if lane is None else lane.free
+
+    def waiting(self, group: str) -> int:
+        """Calls waiting for a slot of `group` on the running loop."""
+        lane = self._lanes.get(asyncio.get_running_loop(), {}).get(group)
+        return 0 if lane is None else sum(not f.done() for _, _, f in lane.waiting)
 
     @asynccontextmanager
-    async def slot(self, group: str) -> AsyncIterator[float]:
+    async def slot(self, group: str, priority: Priority = "standard") -> AsyncIterator[float]:
         """Hold one slot of `group`; yields the seconds waited for it.
 
         Raises:
             SlotWaitExceeded: No slot came free within `max_wait_s`.
+            ValueError: `priority` is not a known class.
         """
+        rank = priority_rank(priority)
         n = self.size(group)
         if n is None:
             yield 0.0
             return
         loop = asyncio.get_running_loop()
-        sem = self._sems.setdefault(loop, {}).setdefault(group, asyncio.Semaphore(n))
+        lanes = self._lanes.setdefault(loop, {})
+        lane = lanes.get(group)
+        if lane is None:
+            lane = lanes[group] = _Lane(n)
         started = loop.time()
         try:
             async with asyncio.timeout(self._max_wait_s):
-                await sem.acquire()
+                await lane.take(rank)
         except TimeoutError:
             raise SlotWaitExceeded(group, loop.time() - started) from None
         try:
             yield loop.time() - started
         finally:
-            sem.release()
+            lane.give()
 
     @classmethod
     def for_models(
@@ -240,6 +300,7 @@ __all__ = [
     "LocalLimiter",
     "RetryPolicy",
     "RetryRule",
+    "SharedLimiter",
     "SlotWaitExceeded",
     "WirePolicy",
 ]
