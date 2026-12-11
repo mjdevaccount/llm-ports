@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `evals.regold`: a labelled gold replayed through judges with the store, the clock and the judges
+  injected. `Instrument` is one judge graded by the gold; `Store` is the four-method protocol a
+  consumer implements; `Replay` provides `due`, `run_one`, `score_if_complete`, `measure` and
+  `board`. A failed case is retried up to `max_attempts` and then reported as a hole, an
+  abstention settles a case and stays out of the agreement, and a window scored twice in the same
+  state writes one run. `metrics` scores each gold family on its own; `window_start` is the weekly
+  window. (ADR-0076)
+
 ## [2.12.0] - 2026-12-11
 
 ### Added

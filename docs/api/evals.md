@@ -32,6 +32,12 @@
     options:
       show_root_heading: false
 
+## `llm_ports.evals.regold`
+
+::: llm_ports.evals.regold
+    options:
+      show_root_heading: false
+
 ## `llm_ports.evals.claims`
 
 ::: llm_ports.evals.claims
