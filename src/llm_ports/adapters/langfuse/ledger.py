@@ -19,11 +19,14 @@ Metrics answers are sums per (name, model, bucket). A metric comes back keyed
 `<aggregation>_<measure>` (`count_count`, `sum_totalCost`), a dimension by its field
 (`name`, `providedModelName`), a bucket as `time_dimension` (a `'YYYY-MM-DD HH:MM:SS'` UTC
 string); empty buckets are gap-filled with zero-count rows, which count against `row_limit` and
-are dropped here. A page that reached `row_limit` is unreadable (`USAGE_TRUNCATED`). Filters may
-name dimensions only, so priced calls are read through the `costType` dimension
+are dropped here. A bucketed page that reached `row_limit` is read again as two halves of its
+window, cut on a bucket boundary, up to `MAX_SPLITS` deep; a page that is still full, and any full
+page with no time bucket, is unreadable (`USAGE_TRUNCATED`). The window's bounds are both
+inclusive at millisecond precision, so the first half ends one millisecond before the cut. Filters
+may name dimensions only, so priced calls are read through the `costType` dimension
 (`usage_ledger.priced_cells`).
 
-Rationale: ADR-0043.
+Rationale: ADR-0043, ADR-0071.
 """
 
 from __future__ import annotations
@@ -58,12 +61,32 @@ USAGE_TRUNCATED = "usage_read_truncated"
 ENDPOINT = "api/public/v2/metrics"
 #: Metrics v2's maximum `config.row_limit` (its default is 100).
 ROW_LIMIT = 1000
+#: How many times one bucketed read may halve its window before a full page is unreadable.
+MAX_SPLITS = 6
 
 _LOGGER = "llm_ports.adapters.langfuse.ledger"
 _GENERATION = {"column": "type", "operator": "=", "value": "GENERATION", "type": "string"}
 _ERROR_LEVEL = {"column": "level", "operator": "=", "value": "ERROR", "type": "string"}
 _CORE = [("count", "count"), ("totalCost", "sum"), ("totalTokens", "sum")]
 _ERR_CAP = 200
+_STEP = {"minute": timedelta(minutes=1), "hour": timedelta(hours=1), "day": timedelta(days=1)}
+_TICK = timedelta(milliseconds=1)  # Metrics v2 bounds are `>=` and `<=` on a millisecond clock
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_Window = tuple[datetime, datetime]
+
+
+def _cut(window: _Window, granularity: str) -> datetime | None:
+    """A UTC bucket boundary near the middle of `window`, or None when it holds none past its start.
+
+    The boundary at or before the middle, else the next one. A window cut there puts every bucket
+    in one half only, so no bucket is answered twice.
+    """
+    start, end = window
+    step = _STEP[granularity]
+    at = _EPOCH + ((start + (end - start) / 2 - _EPOCH) // step) * step
+    if at <= start:
+        at += step
+    return at if at <= end else None
 
 
 def _num(v: Any) -> float:
@@ -190,6 +213,30 @@ class LangfuseUsageLedger:
             {"endpoint": ENDPOINT, "error": f"{type(exc).__name__}: {exc}"[:_ERR_CAP]},
         )
 
+    async def _page(self, q: Mapping[str, Any]) -> tuple[list[Mapping[str, Any]] | None, int]:
+        """One request's rows, and the size of a page that reached the cap.
+
+        Returns:
+            (rows with calls, 0); (None, n) for a page of n rows that reached `row_limit`;
+            (None, 0) when unreadable, reported here. Never raises.
+        """
+        try:
+            resp = await self._api.metrics.metrics(
+                query=json.dumps({**q, "config": {"row_limit": self._limit}}), request_options=dict(self._options)
+            )
+            data = resp.data
+            if not isinstance(data, list) or not all(isinstance(d, Mapping) for d in data):
+                raise TypeError(f"metrics data is not a list of objects: {type(data).__name__}")
+            if full_page(len(data), self._limit):
+                return None, len(data)
+            return [d for d in data if _num(d.get("count_count")) > 0], 0
+        except Exception as exc:
+            self._failed(exc)
+            return None, 0
+
+    def _truncated(self, rows: int) -> None:
+        self._emit(logging.WARNING, USAGE_TRUNCATED, {"endpoint": ENDPOINT, "rows": rows, "cap": self._limit})
+
     async def fetch(self, q: Mapping[str, Any]) -> list[Mapping[str, Any]] | None:
         """Run one query; the rows with calls in them, or None when unreadable.
 
@@ -201,22 +248,44 @@ class LangfuseUsageLedger:
             body was not a list of objects, a count was not finite, or the page reached
             `row_limit`. Never raises (cancellation propagates).
         """
-        try:
-            resp = await self._api.metrics.metrics(
-                query=json.dumps({**q, "config": {"row_limit": self._limit}}), request_options=dict(self._options)
-            )
-            data = resp.data
-            if not isinstance(data, list) or not all(isinstance(d, Mapping) for d in data):
-                raise TypeError(f"metrics data is not a list of objects: {type(data).__name__}")
-            if full_page(len(data), self._limit):
-                self._emit(
-                    logging.WARNING, USAGE_TRUNCATED, {"endpoint": ENDPOINT, "rows": len(data), "cap": self._limit}
-                )
-                return None
-            return [d for d in data if _num(d.get("count_count")) > 0]
-        except Exception as exc:
-            self._failed(exc)
+        rows, full = await self._page(q)
+        if full:
+            self._truncated(full)
+        return rows
+
+    async def fetch_buckets(
+        self, window: _Window, dims: list[str], metrics: list[tuple[str, str]], *, granularity: str
+    ) -> list[Mapping[str, Any]] | None:
+        """Run one bucketed query, halving the window while a page comes back full.
+
+        Args:
+            window: (from, to), UTC-aware.
+            dims: Dimension fields to group by.
+            metrics: (measure, aggregation) pairs.
+            granularity: Time bucket ("minute", "hour", "day").
+
+        Returns:
+            Every row with calls in it across the window, each bucket answered once; None when a
+            read failed, or a page was still full after `MAX_SPLITS` halvings or inside one
+            bucket. Never raises (cancellation propagates).
+        """
+        return await self._halved(window, dims, metrics, granularity, MAX_SPLITS)
+
+    async def _halved(
+        self, window: _Window, dims: list[str], metrics: list[tuple[str, str]], granularity: str, splits: int
+    ) -> list[Mapping[str, Any]] | None:
+        rows, full = await self._page(query(window, dims, metrics, granularity=granularity))
+        if not full:
+            return rows
+        at = _cut(window, granularity) if splits > 0 else None
+        if at is None:
+            self._truncated(full)
             return None
+        older = await self._halved((window[0], at - _TICK), dims, metrics, granularity, splits - 1)
+        if older is None:
+            return None
+        newer = await self._halved((at, window[1]), dims, metrics, granularity, splits - 1)
+        return None if newer is None else [*older, *newer]
 
     async def _priced(self, window: tuple[datetime, datetime]) -> dict[tuple[Any, Any], int] | None:
         rows = await self.fetch(query(window, ["name", "providedModelName", "costType"], [("count", "count")]))
@@ -236,8 +305,8 @@ class LangfuseUsageLedger:
         """
         try:
             win = self._window(hours)
-            rows = await self.fetch(
-                query(win, ["name", "providedModelName"], [*_CORE, ("latency", "avg")], granularity="hour")
+            rows = await self.fetch_buckets(
+                win, ["name", "providedModelName"], [*_CORE, ("latency", "avg")], granularity="hour"
             )
             errs = await self.fetch(query(win, ["name"], [("count", "count")], filters=[_ERROR_LEVEL]))
             if rows is None or errs is None:
@@ -260,13 +329,11 @@ class LangfuseUsageLedger:
         """
         try:
             win = self._window(days * 24.0)
-            rows = await self.fetch(
-                query(
-                    win,
-                    ["name", "providedModelName"],
-                    [*_CORE, ("inputTokens", "sum"), ("outputTokens", "sum")],
-                    granularity="day",
-                )
+            rows = await self.fetch_buckets(
+                win,
+                ["name", "providedModelName"],
+                [*_CORE, ("inputTokens", "sum"), ("outputTokens", "sum")],
+                granularity="day",
             )
             if rows is None:
                 return None
@@ -286,7 +353,7 @@ class LangfuseUsageLedger:
             unreadable. Never raises.
         """
         try:
-            rows = await self.fetch(query(self._window(hours), [], [("count", "count")], granularity="minute"))
+            rows = await self.fetch_buckets(self._window(hours), [], [("count", "count")], granularity="minute")
         except Exception as exc:
             self._failed(exc)
             return LastCall(readable=False)
@@ -295,4 +362,12 @@ class LangfuseUsageLedger:
         return LastCall(readable=True, at=newest(_bucket(r.get("time_dimension")) for r in rows))
 
 
-__all__ = ["ENDPOINT", "ROW_LIMIT", "USAGE_READ_FAILED", "USAGE_TRUNCATED", "LangfuseUsageLedger", "query"]
+__all__ = [
+    "ENDPOINT",
+    "MAX_SPLITS",
+    "ROW_LIMIT",
+    "USAGE_READ_FAILED",
+    "USAGE_TRUNCATED",
+    "LangfuseUsageLedger",
+    "query",
+]

@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- `LangfuseUsageLedger` reads a long window instead of refusing it (ADR-0071). A time-bucketed page
+  that reached the 1000-row limit is read again as two halves cut on a bucket boundary, up to six
+  levels deep, so `by_name` over a week answers where it returned None with `usage_read_truncated`.
+  A page still full after that, and any full page with no time bucket, is refused as before.
+
+### Added
+
+- `LangfuseUsageLedger.fetch_buckets` and `adapters.langfuse.ledger.MAX_SPLITS`.
+
 ## [2.8.0] - 2026-12-11
 
 ### Changed

@@ -207,6 +207,7 @@
  "llm_ports.adapters.langfuse.ledger": [
   "ENDPOINT",
   "LangfuseUsageLedger",
+  "MAX_SPLITS",
   "ROW_LIMIT",
   "USAGE_READ_FAILED",
   "USAGE_TRUNCATED",
