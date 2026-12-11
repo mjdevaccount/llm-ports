@@ -3,6 +3,7 @@ verdict, label_of never mints a human, and the core's coverage/agreement read th
 
 from __future__ import annotations
 
+import json
 from collections.abc import Awaitable, Callable, Sequence
 
 import pytest
@@ -195,3 +196,25 @@ def test_lost_is_what_was_given_and_is_not_held_as_a_human_label() -> None:
     assert lb.lost({("llm:a", "1"), ("llm:a", "2")}, exs) == {("llm:a", "2")}
     assert lb.lost([], exs) == set()
     assert lb.lost({("llm:a", "2")}, exs, source="judge") == set()
+
+
+class TestReadBack:
+    def test_what_by_labeller_wrote_reads_back_after_json(self) -> None:
+        wrote = {"m1": [("yes", "no"), ("no", "no")], "m2": []}
+        assert lb.read_by_labeller(json.loads(json.dumps(wrote))) == wrote
+
+    def test_malformed_values_are_dropped_not_fatal(self) -> None:
+        raw = {"m1": [["yes", "no"], ["yes"], "x", None, ["a", "b", "c"]], "m2": "nope", 3: [[1, 0]]}
+        assert lb.read_by_labeller(raw) == {"m1": [("yes", "no")], "3": [("1", "0")]}
+
+    def test_anything_but_a_mapping_is_no_labellers(self) -> None:
+        for raw in (None, [], "x", 3):
+            assert lb.read_by_labeller(raw) == {}
+            assert lb.read_by_grader(raw, {"g"}) == {}
+
+    def test_only_a_declared_grader_is_read(self) -> None:
+        raw = {"m1": {"g": [["yes", "yes"]], "impostor": [["no", "no"]]}, "m2": {"impostor": [["no", "no"]]}}
+        assert lb.read_by_grader(raw, {"g"}) == {"m1": {"g": [("yes", "yes")]}, "m2": {}}
+
+    def test_a_labeller_whose_value_is_not_a_mapping_is_absent(self) -> None:
+        assert lb.read_by_grader({"m1": [["yes", "yes"]], "m2": {"g": "x"}}, {"g"}) == {"m2": {}}

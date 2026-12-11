@@ -20,6 +20,11 @@ the human on enough items (kappa, or its interval's lower end, at a floor) AND i
 replay is calibrated. A judge with no record is untrusted, so swapping the model never inherits
 the old one's trust.
 
+`pool` joins pairs from several named references and keeps each one's share, so a kappa over the
+pool is reported against the references it was measured on. `state` reads a verdict as one of
+four states (`trusted`, `pending`, `rejected`, `unknown`): untrusted is not one thing to the person
+who must act on it. Rationale: ADR-0085.
+
 `tally` and `verdict` read the rows of a replay that judged good samples beside their seeded-bad
 copies. A row is a mapping with:
 
@@ -40,7 +45,7 @@ from __future__ import annotations
 import json
 import math
 from collections import defaultdict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -649,6 +654,84 @@ def trust_from_evidence(ev: Evidence, floors: Floors | None = None) -> Trust:
     return Trust(True, f"replay agreement clears the floors over {a.n} case(s)", a)
 
 
+@dataclass(frozen=True)
+class Pool:
+    """Pairs from several named references, pooled, each reference's share kept.
+
+    Attributes:
+        pairs: Every pair, in the order the references were given.
+        sources: `(reference, pairs it gave)` for each reference that gave at least one.
+    """
+
+    pairs: tuple[tuple[str, str], ...] = ()
+    sources: tuple[tuple[str, int], ...] = ()
+
+    @property
+    def said(self) -> str:
+        """Return the breakdown as one phrase, `"human 20, grader 34"`; empty when nothing was pooled."""
+        return ", ".join(f"{name} {n}" for name, n in self.sources)
+
+
+def pool(sources: Iterable[tuple[str, Pairs]]) -> Pool:
+    """Pool `(judge, reference)` pairs from several references, keeping who gave how many.
+
+    A kappa over a pool is read against every reference in it. The breakdown travels with the
+    pairs so a line that reports the kappa can say which references it was measured against.
+
+    Args:
+        sources: `(reference name, pairs)` in the order to pool them. A name given twice is one
+            reference.
+
+    Returns:
+        The `Pool`. Never raises.
+
+    Invariants:
+        - A reference with no pairs is absent from `sources`.
+        - `sum(n for _, n in sources) == len(pairs)`.
+    """
+    held = [(name, tuple(ps)) for name, ps in sources]
+    counts: dict[str, int] = {}
+    for name, ps in held:
+        if ps:
+            counts[name] = counts.get(name, 0) + len(ps)
+    return Pool(tuple(p for _, ps in held for p in ps), tuple(counts.items()))
+
+
+#: `state` values: may act; more pairs can settle it; its own interval excludes the floor; nothing
+#: current measured it.
+State = Literal["trusted", "pending", "rejected", "unknown"]
+
+
+def state(trusted: bool, agreement: Agreement, floors: Floors | None = None, *, measured: str | None = None) -> State:
+    """Return where a judge stands, as one of four states.
+
+    Untrusted is three different things to the person who must act on it. `pending` wants more
+    labels. `rejected` does not: the sample is large enough and its interval ends under the floor
+    (`Floors.standing` `ruled_out`). `unknown` wants a measurement: the judge is decided by a
+    stored replay (`evidence`) and none of the current configuration exists.
+
+    Args:
+        trusted: The verdict already reached (`Trust.trusted`).
+        agreement: The agreement that verdict was read from.
+        floors: The floors it was held to; `Floors()` when None.
+        measured: The `Evidence.state` of the replay that decides, when a replay decides; None
+            when pairs decide.
+
+    Returns:
+        The `State`. Never raises.
+
+    Invariants:
+        - `trusted` exactly when `trusted` is True.
+        - `unknown` outranks `rejected` and `pending`: with no current measurement there is no
+          agreement to read a standing from.
+    """
+    if trusted:
+        return "trusted"
+    if measured is not None and measured != CURRENT:
+        return "unknown"
+    return "rejected" if (floors or Floors()).standing(agreement) == "ruled_out" else "pending"
+
+
 __all__ = [
     "BLIND",
     "CALIBRATED",
@@ -667,16 +750,20 @@ __all__ = [
     "Evidence",
     "Floors",
     "Pairs",
+    "Pool",
     "Reading",
     "ReplayScore",
     "Standing",
+    "State",
     "Trust",
     "cohen_kappa",
     "evidence",
     "gwet_ac1",
+    "pool",
     "score_replay",
     "seed_figure",
     "seed_placeholder",
+    "state",
     "tally",
     "trust",
     "trust_from_evidence",

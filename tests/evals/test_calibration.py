@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from llm_ports.evals import calibration as cal
+from llm_ports.learn.examples import Agreement
 
 
 class TestAgreement:
@@ -216,3 +217,65 @@ class TestReferenceNoun:
 
     def test_the_default_is_a_human(self) -> None:
         assert "0 human-labelled" in cal.trust([], require_seeded=False).why
+
+
+class TestPool:
+    def test_pairs_are_pooled_in_order_and_each_reference_keeps_its_share(self) -> None:
+        p = cal.pool([("human", [("yes", "yes"), ("no", "yes")]), ("grader(m)", [("no", "no")])])
+        assert p.pairs == (("yes", "yes"), ("no", "yes"), ("no", "no"))
+        assert p.sources == (("human", 2), ("grader(m)", 1))
+        assert p.said == "human 2, grader(m) 1"
+
+    def test_a_reference_with_no_pairs_is_not_named(self) -> None:
+        p = cal.pool([("human", []), ("grader", [("yes", "yes")])])
+        assert p.sources == (("grader", 1),)
+
+    def test_a_name_given_twice_is_one_reference(self) -> None:
+        p = cal.pool([("human", [("yes", "yes")]), ("grader", [("no", "no")]), ("human", [("no", "yes")])])
+        assert p.sources == (("human", 2), ("grader", 1))
+        assert sum(n for _, n in p.sources) == len(p.pairs)
+
+    def test_nothing_pooled_says_nothing(self) -> None:
+        assert cal.pool([]) == cal.Pool() and cal.pool([]).said == ""
+
+    def test_a_generator_of_pairs_is_read_once(self) -> None:
+        p = cal.pool([("human", (pair for pair in [("yes", "yes"), ("no", "no")]))])
+        assert p.sources == (("human", 2),) and len(p.pairs) == 2
+
+
+class TestState:
+    FLOORS = cal.Floors(20, 0.6, 0.4)
+
+    @staticmethod
+    def _agr(n: int, kappa: float | None, low: float | None, high: float | None) -> Agreement:
+        return Agreement(n, None, kappa, None, low, high)
+
+    def test_trusted_is_trusted_whatever_else_is_said(self) -> None:
+        a = self._agr(30, 0.8, 0.6, 0.95)
+        assert cal.state(True, a, self.FLOORS) == "trusted"
+        assert cal.state(True, a, self.FLOORS, measured=cal.STALE) == "trusted"
+
+    def test_too_few_pairs_is_pending(self) -> None:
+        assert cal.state(False, self._agr(5, 0.1, -0.5, 0.6), self.FLOORS) == "pending"
+
+    def test_an_interval_that_still_reaches_the_floor_is_pending(self) -> None:
+        assert cal.state(False, self._agr(40, 0.5, 0.3, 0.7), self.FLOORS) == "pending"
+
+    def test_enough_pairs_and_an_interval_under_the_floor_is_rejected(self) -> None:
+        assert cal.state(False, self._agr(54, 0.11, -0.02, 0.24), self.FLOORS) == "rejected"
+
+    def test_an_undefined_interval_is_never_rejected(self) -> None:
+        assert cal.state(False, self._agr(54, None, None, None), self.FLOORS) == "pending"
+
+    def test_no_current_measurement_is_unknown_not_rejected(self) -> None:
+        ruled_out = self._agr(54, 0.11, -0.02, 0.24)
+        for said in (cal.STALE, cal.NO_MEASUREMENT, cal.UNREADABLE):
+            assert cal.state(False, ruled_out, self.FLOORS, measured=said) == "unknown"
+
+    def test_a_current_measurement_is_read_on_its_agreement(self) -> None:
+        assert cal.state(False, self._agr(54, 0.11, -0.02, 0.24), self.FLOORS, measured=cal.CURRENT) == "rejected"
+        assert cal.state(False, self._agr(40, 0.5, 0.3, 0.7), self.FLOORS, measured=cal.CURRENT) == "pending"
+
+    def test_the_default_floors_are_the_library_defaults(self) -> None:
+        a = self._agr(cal.MIN_LABELLED, 0.1, 0.0, cal.MIN_KAPPA - 0.01)
+        assert cal.state(False, a) == "rejected"

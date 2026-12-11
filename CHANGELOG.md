@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `evals.calibration.pool` and `Pool`: pairs from several named references pooled, with each
+  reference's count kept so a pooled kappa can say what it was measured against. (ADR-0085)
+- `evals.calibration.state`: a verdict read as `trusted`, `pending`, `rejected` or `unknown`. A
+  judge decided by a replay with no current measurement is `unknown`. (ADR-0085)
+- `evals.labels.read_by_labeller` and `read_by_grader`: the stored pair maps read back, malformed
+  values dropped, and only the graders the reader declares. (ADR-0085)
+
 ## [2.17.0] - 2026-12-11
 
 ### Added

@@ -16,7 +16,8 @@ holds only what is specific to model replies:
 - `top_up`: one topic's queue brought back up to a backlog, never past it. `room` is the count it
   may add.
 - `by_labeller` and `by_grader`: one labeller's pairs pooled over every topic, against the human
-  and against a declared stronger grader on the replies no human labelled.
+  and against a declared stronger grader on the replies no human labelled. `read_by_labeller`
+  and `read_by_grader` read those maps back from a stored record.
 - `lost`: labels a surface reported given that the store does not hold.
 
 Invariants:
@@ -24,7 +25,7 @@ Invariants:
     - A model's verdict is never a `human` example.
     - A reply a human labelled is never also counted against a grader.
 
-Rationale: ADR-0010, ADR-0082.
+Rationale: ADR-0010, ADR-0082, ADR-0085.
 """
 
 from __future__ import annotations
@@ -392,6 +393,54 @@ def by_grader(
     return out
 
 
+def _read_pairs(raw: object) -> list[tuple[str, str]]:
+    if not isinstance(raw, list):
+        return []
+    return [(str(p[0]), str(p[1])) for p in raw if isinstance(p, list | tuple) and len(p) == 2]
+
+
+def read_by_labeller(raw: object) -> dict[str, list[tuple[str, str]]]:
+    """Return what `by_labeller` wrote, read back from a stored record.
+
+    Args:
+        raw: The stored value: `{labeller: [[measured, reference], ...]}` as JSON gives it back.
+
+    Returns:
+        `{labeller: [(measured, reference), ...]}`. Never raises.
+
+    Invariants:
+        - Anything but a mapping reads as no labellers; a labeller whose value is not a list is
+          absent; an entry that is not a two-item sequence is dropped.
+    """
+    if not isinstance(raw, Mapping):
+        return {}
+    return {str(by): _read_pairs(ps) for by, ps in raw.items() if isinstance(ps, list)}
+
+
+def read_by_grader(raw: object, graders: Collection[str]) -> dict[str, dict[str, list[tuple[str, str]]]]:
+    """Return what `by_grader` wrote, read back from a stored record, for the declared graders only.
+
+    Args:
+        raw: The stored value: `{labeller: {grader: [[measured, grade], ...]}}`.
+        graders: The graders whose pairs count, declared by the reader.
+
+    Returns:
+        `{labeller: {grader: [(measured, grade), ...]}}`. Never raises.
+
+    Invariants:
+        - A grader not in `graders` is dropped: a stored record cannot promote a labeller to a
+          reference, only the reader's declaration can.
+        - Malformed values are dropped as `read_by_labeller` drops them.
+    """
+    if not isinstance(raw, Mapping):
+        return {}
+    return {
+        str(by): {str(g): _read_pairs(ps) for g, ps in per.items() if str(g) in graders and isinstance(ps, list)}
+        for by, per in raw.items()
+        if isinstance(per, Mapping)
+    }
+
+
 def lost(
     given: Iterable[tuple[str, str]], examples: Iterable[Example], *, source: Source = "human"
 ) -> set[tuple[str, str]]:
@@ -416,6 +465,8 @@ __all__ = [
     "draw",
     "label_of",
     "lost",
+    "read_by_grader",
+    "read_by_labeller",
     "role_of",
     "room",
     "top_up",
