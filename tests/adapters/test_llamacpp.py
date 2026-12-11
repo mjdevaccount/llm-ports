@@ -111,7 +111,8 @@ def test_an_empty_base_url_is_refused_at_construction() -> None:
 
 async def test_props_carry_the_window_the_server_was_launched_with() -> None:
     got = await read_props(BASE, transport=_wire({"/props": httpx.Response(200, json=PROPS)}))
-    assert got == ServerProps(n_ctx=32768, total_slots=2, model_path="/models/small.gguf")
+    assert got is not None
+    assert (got.n_ctx, got.total_slots, got.model_path) == (32768, 2, "/models/small.gguf")
 
 
 @pytest.mark.parametrize(
