@@ -1018,6 +1018,7 @@
   "loose",
   "numbers",
   "quotes",
+  "restyle",
   "retry_message",
   "slots"
  ],
@@ -1082,6 +1083,17 @@
   "restate_check",
   "restate_problems",
   "words"
+ ],
+ "llm_ports.grounding.restyle": [
+  "DEFAULT",
+  "NAMES",
+  "Reject",
+  "RejectKind",
+  "Rules",
+  "clean",
+  "problem",
+  "shape_limit",
+  "token_ceiling"
  ],
  "llm_ports.grounding.slots": [
   "ID",

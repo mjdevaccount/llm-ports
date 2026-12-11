@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `grounding.restyle`: a model's rephrasing of a line that code rendered, accepted only when it adds
+  nothing. `problem` returns the first `Reject` (empty, too long, too many sentences, a number or
+  upper-case name the template lacks, a claim the consumer's `Rules.dropped` reports lost) or None.
+  `shape_limit` grows with the template and `token_ceiling` is the output-token limit that admits
+  every reply the length limit does. (ADR-0079)
+
 ## [2.13.0] - 2026-12-11
 
 ### Added
