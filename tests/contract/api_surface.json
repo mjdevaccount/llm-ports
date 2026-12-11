@@ -880,9 +880,15 @@
   "LabelQueue",
   "PREFIX",
   "Queued",
+  "TopUp",
+  "by_grader",
+  "by_labeller",
   "draw",
   "label_of",
+  "lost",
   "role_of",
+  "room",
+  "top_up",
   "topic"
  ],
  "llm_ports.evals.refute": [
