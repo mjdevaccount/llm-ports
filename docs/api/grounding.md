@@ -37,3 +37,9 @@
 ::: llm_ports.grounding.quotes
     options:
       show_root_heading: false
+
+## `llm_ports.grounding.restyle`
+
+::: llm_ports.grounding.restyle
+    options:
+      show_root_heading: false
