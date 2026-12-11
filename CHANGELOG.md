@@ -16,6 +16,11 @@ All notable changes to this project are documented here. The format is based on
   abstention settles a case and stays out of the agreement, and a window scored twice in the same
   state writes one run. `metrics` scores each gold family on its own; `window_start` is the weekly
   window. (ADR-0076)
+- `observability.usage_ledger.cost_per_outcome` and `outcome_totals`: what one kept result cost,
+  from a consumer's runs per call name (`Outcome`) joined to the ledger's usage. A name the ledger
+  never saw costs None and not $0, a name with nothing accepted has no rate, unpriced calls mark
+  the sum understated, and compute seconds sit beside dollars. Totals add only measured values
+  and count what they left out. (ADR-0077)
 
 ## [2.12.0] - 2026-12-11
 

@@ -1310,8 +1310,13 @@
  "llm_ports.observability.usage_ledger": [
   "Cell",
   "LedgerRow",
+  "Outcome",
+  "OutcomeCost",
+  "OutcomeTotals",
+  "cost_per_outcome",
   "full_page",
   "newest",
+  "outcome_totals",
   "priced_cells",
   "rollup_days",
   "rollup_names"
