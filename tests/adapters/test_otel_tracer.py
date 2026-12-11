@@ -211,3 +211,60 @@ def test_the_span_ends_even_when_its_attributes_fail() -> None:
     span = Span()
     OtelGeneration(span, None, {}, lambda: 0.0, tracer=object()).end(output="o")
     assert span.ended
+
+
+def _hooked(hook: Any) -> tuple[OtelTracer, InMemorySpanExporter]:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    return OtelTracer(provider, span_attributes=hook), exporter
+
+
+def _one(tracer: OtelTracer, exporter: InMemorySpanExporter, **meta: Any) -> dict[str, Any]:
+    tracer.start_generation(
+        name="demo.cat", model="m-req", provider="local", input="SECRET PROMPT", metadata=meta,
+        session_id=None, prompt_name=None,
+    ).end(**_ok())  # fmt: skip
+    (span,) = exporter.get_finished_spans()
+    return dict(span.attributes)
+
+
+def test_a_consumer_attribute_lands_on_the_span_from_the_name_and_metadata() -> None:
+    seen: list[tuple[str, dict[str, Any]]] = []
+
+    def hook(name: str, metadata: Any) -> dict[str, Any]:
+        seen.append((name, dict(metadata)))
+        return {"acme.feature": metadata.get("feature") or name, "acme.none": None}
+
+    a = _one(*_hooked(hook), feature="billing")
+    assert a["acme.feature"] == "billing" and "acme.none" not in a
+    assert seen == [("demo.cat", {"feature": "billing"})]  # the input is never passed
+    assert "SECRET" not in repr(a)
+
+
+def test_a_reserved_or_already_set_key_is_dropped() -> None:
+    def hook(_name: str, _metadata: Any) -> dict[str, Any]:
+        return {
+            semconv.REQUEST_MODEL: "forged",
+            "gen_ai.made.up": "x",
+            "llm_ports.made.up": "x",
+            "error.type": "x",
+            "acme.kept": 1,
+        }
+
+    a = _one(*_hooked(hook))
+    assert a[semconv.REQUEST_MODEL] == "m-req" and a["acme.kept"] == 1
+    assert not {"gen_ai.made.up", "llm_ports.made.up"} & set(a) and a.get("error.type") != "x"
+
+
+def test_a_hook_that_raises_adds_nothing_and_the_span_still_opens_and_ends() -> None:
+    def hook(_name: str, _metadata: Any) -> dict[str, Any]:
+        raise RuntimeError("consumer bug")
+
+    a = _one(*_hooked(hook))
+    assert set(a) >= OPEN and not [k for k in a if k.startswith("acme.")]
+
+
+def test_no_hook_is_the_span_as_before(rig: _Rig) -> None:
+    rig.open(role="r").end(**_ok())
+    assert set(rig.span().attributes) <= semconv.CONVENTION_ATTRIBUTES | semconv.LIBRARY_ATTRIBUTES

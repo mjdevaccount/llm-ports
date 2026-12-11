@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `OtelTracer(span_attributes=...)`: a consumer's own span attributes, from the generation's name
+  and opening metadata (ADR-0075). Reserved keys are dropped; a hook that raises adds nothing.
+
 ## [2.11.0] - 2026-12-11
 
 ### Added
