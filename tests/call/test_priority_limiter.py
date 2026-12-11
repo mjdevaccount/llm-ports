@@ -73,7 +73,8 @@ class TestLocalLimiter:
             assert lim.waiting("g") == 0
         assert lim.free("g") == 1
 
-    async def test_a_cancelled_waiter_does_not_swallow_the_slot(self) -> None:
+    @pytest.mark.parametrize("release_first", [False, True])
+    async def test_a_cancelled_waiter_is_cancelled_and_does_not_swallow_the_slot(self, release_first: bool) -> None:
         lim = LocalLimiter({"g": 1})
         gate = asyncio.Event()
 
@@ -89,30 +90,12 @@ class TestLocalLimiter:
         await asyncio.sleep(0.01)
         w = asyncio.create_task(wait())
         await asyncio.sleep(0.01)
-        w.cancel()
-        gate.set()
-        await asyncio.gather(h, w, return_exceptions=True)
-        assert w.cancelled()
-        assert lim.free("g") == 1 and lim.waiting("g") == 0
-
-    async def test_a_waiter_cancelled_as_the_slot_frees_is_still_cancelled(self) -> None:
-        lim = LocalLimiter({"g": 1})
-        gate = asyncio.Event()
-
-        async def hold() -> None:
-            async with lim.slot("g"):
-                await gate.wait()
-
-        async def wait() -> None:
-            async with lim.slot("g"):
-                pass
-
-        h = asyncio.create_task(hold())
-        await asyncio.sleep(0.01)
-        w = asyncio.create_task(wait())
-        await asyncio.sleep(0.01)
-        gate.set()  # the holder's release and the waiter's cancel land in one tick, release first
-        w.cancel()
+        if release_first:  # the holder's release and the waiter's cancel land in one tick
+            gate.set()
+            w.cancel()
+        else:
+            w.cancel()
+            gate.set()
         got = await asyncio.gather(h, w, return_exceptions=True)
         assert w.cancelled(), got
         assert lim.free("g") == 1 and lim.waiting("g") == 0
