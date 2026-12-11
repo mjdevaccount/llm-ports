@@ -236,4 +236,165 @@ def newest(buckets: Iterable[datetime | None]) -> datetime | None:
     return max(ts) if ts else None
 
 
-__all__ = ["Cell", "LedgerRow", "full_page", "newest", "priced_cells", "rollup_days", "rollup_names"]
+@dataclass(frozen=True)
+class Outcome:
+    """What one call name produced over a window, from the consumer's own record of its runs.
+
+    Attributes:
+        name: The call name, the same string the ledger records.
+        runs: Runs in the window.
+        accepted: Runs whose result was kept. An abstention is neither accepted nor a failure.
+        compute_seconds: Wall seconds of compute the runs held, or None when not recorded.
+    """
+
+    name: str
+    runs: int
+    accepted: int
+    compute_seconds: float | None = None
+
+
+@dataclass(frozen=True)
+class OutcomeCost:
+    """One call name's outcomes joined to its ledger usage. Either side may be absent.
+
+    Attributes:
+        name: The call name; None is the ledger's calls that carry no name.
+        outcome: Its runs, or None when the ledger saw calls nothing recorded an outcome for.
+        usage: Its ledger usage, or None when it ran and the ledger never saw it.
+
+    Invariants:
+        - A side that is absent reads None, never 0: unmeasured spend is not free, and a name
+          with no outcome record has no accepted count to divide by.
+        - A rate with no accepted runs is None, not zero and not infinity.
+    """
+
+    name: str | None
+    outcome: Outcome | None
+    usage: NameUsage | None
+
+    @property
+    def cost_known(self) -> bool:
+        """True when the ledger saw this name."""
+        return self.usage is not None
+
+    @property
+    def usd(self) -> float | None:
+        """The ledger's cost sum; a lower bound when `cost_understated`."""
+        return self.usage.cost_usd if self.usage else None
+
+    @property
+    def cost_understated(self) -> bool:
+        """True when some of the name's calls carry no cost, so `usd` is short of the truth."""
+        return bool(self.usage and self.usage.n_unpriced > 0)
+
+    @property
+    def usd_per_accepted(self) -> float | None:
+        """Cost per accepted run; None without both sides or with nothing accepted."""
+        return _per(self.usd, self.outcome.accepted if self.outcome else None)
+
+    @property
+    def compute_seconds_per_accepted(self) -> float | None:
+        """Compute seconds per accepted run; None without an outcome or with nothing accepted."""
+        o = self.outcome
+        return _per(o.compute_seconds, o.accepted) if o else None
+
+
+def _per(total: float | None, accepted: int | None) -> float | None:
+    return total / accepted if total is not None and accepted else None
+
+
+def cost_per_outcome(outcomes: Iterable[Outcome], usage: Iterable[NameUsage] | None) -> list[OutcomeCost]:
+    """Join what each call name produced to what the ledger says it cost.
+
+    Args:
+        outcomes: One `Outcome` per call name that ran.
+        usage: The ledger's usage per name over the same window, or None when the ledger could
+            not be read (every name then has no known cost).
+
+    Returns:
+        One row per name on either side, largest first by compute seconds and then by cost
+        (an unknown sorts as 0 and still reads None). A name that ran is a row even when the
+        ledger never saw it, and a name the ledger saw is a row even when nothing ran under it.
+
+    Never raises on well-typed input.
+    """
+    by_name = {u.name: u for u in (usage or [])}
+    rows = [OutcomeCost(o.name, o, by_name.pop(o.name, None)) for o in outcomes]
+    rows += [OutcomeCost(name, None, u) for name, u in by_name.items()]
+    rows.sort(key=_largest_first, reverse=True)
+    return rows
+
+
+def _largest_first(row: OutcomeCost) -> tuple[float, float]:
+    """An ordering key only: an unknown has to sit somewhere, and the row still reads None."""
+    compute = row.outcome.compute_seconds if row.outcome else None
+    return (compute or 0.0, row.usd or 0.0)  # zero-ok: ordering key only, never read as a value
+
+
+@dataclass(frozen=True)
+class OutcomeTotals:
+    """Sums over `cost_per_outcome` rows that add only what was measured and count what was not.
+
+    Attributes:
+        names: Rows.
+        compute_seconds: Summed over the rows that recorded it.
+        compute_unknown: Rows with no compute seconds.
+        usd: Summed over the rows the ledger saw.
+        usd_unknown: Rows the ledger never saw.
+        accepted: Summed over the rows with an outcome.
+        priced: Rows with a known cost and at least one accepted run.
+        running_without_cost: Names that ran with no known cost.
+        complete: True when the ledger was readable and no name ran without a known cost.
+    """
+
+    names: int
+    compute_seconds: float
+    compute_unknown: int
+    usd: float
+    usd_unknown: int
+    accepted: int
+    priced: int
+    running_without_cost: tuple[str, ...]
+    complete: bool
+
+
+def outcome_totals(rows: Iterable[OutcomeCost], *, ledger_readable: bool) -> OutcomeTotals:
+    """Total `cost_per_outcome` rows without folding an unknown in as zero.
+
+    Args:
+        rows: The joined rows.
+        ledger_readable: False when the ledger read failed; the totals are then never `complete`.
+
+    Returns:
+        The `OutcomeTotals`. Never raises on well-typed input.
+    """
+    rs = list(rows)
+    compute = [r.outcome.compute_seconds for r in rs if r.outcome and r.outcome.compute_seconds is not None]
+    without = tuple(r.outcome.name for r in rs if not r.cost_known and r.outcome and r.outcome.runs)
+    return OutcomeTotals(
+        names=len(rs),
+        compute_seconds=sum(compute),
+        compute_unknown=len(rs) - len(compute),
+        usd=sum(r.usd for r in rs if r.usd is not None),
+        usd_unknown=sum(1 for r in rs if r.usd is None),
+        accepted=sum(r.outcome.accepted for r in rs if r.outcome),
+        priced=sum(1 for r in rs if r.cost_known and r.outcome and r.outcome.accepted),
+        running_without_cost=without,
+        complete=ledger_readable and not without,
+    )
+
+
+__all__ = [
+    "Cell",
+    "LedgerRow",
+    "Outcome",
+    "OutcomeCost",
+    "OutcomeTotals",
+    "cost_per_outcome",
+    "full_page",
+    "newest",
+    "outcome_totals",
+    "priced_cells",
+    "rollup_days",
+    "rollup_names",
+]
