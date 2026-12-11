@@ -404,7 +404,8 @@ def policy_from_fields(
         return bool(field_spec(fields, leaf).get("material", True))
 
     def question_of(leaf: Leaf, kind: Kind) -> Question:
-        return field_spec(fields, leaf).get("ask") or question_for(leaf, kind)  # type: ignore[no-any-return]
+        ask: Question | None = field_spec(fields, leaf).get("ask")
+        return ask or question_for(leaf, kind)
 
     def own(leaf: Leaf, _kind: Kind) -> Prematch | None:
         spec = field_spec(fields, leaf)
