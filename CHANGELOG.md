@@ -15,6 +15,14 @@ All notable changes to this project are documented here. The format is based on
   judge decided by a replay with no current measurement is `unknown`. (ADR-0085)
 - `evals.labels.read_by_labeller` and `read_by_grader`: the stored pair maps read back, malformed
   values dropped, and only the graders the reader declares. (ADR-0085)
+- `evals.golden.unanswered` and `UNANSWERED`: the fired results the model never answered (the gate
+  refused, or the server gave no reply). (ADR-0086)
+
+### Changed
+
+- `evals.golden.fire_pack` returns `could_not_run` when the model never answered an item. It
+  returned `ran` with every such row failed, which a caller read as a failing prompt. `outs` is
+  kept on the run; `board` is None. (ADR-0086)
 
 ## [2.17.0] - 2026-12-11
 

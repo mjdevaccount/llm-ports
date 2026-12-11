@@ -21,7 +21,9 @@ manifest names (a JSON list of items, a JSON object with an `items` list, or JSO
 through the pack's own source and output type, grades it on the pack's graders, and stamps the run
 and every row with the pack's `identity`. A run that cannot start (no golden set or no graders, a
 missing, unreadable or empty file, an item with no `id` or whose slots do not render) is
-`could_not_run` with the reason, never a pass over zero items.
+`could_not_run` with the reason, never a pass over zero items. So is a run where the model never
+answered an item (`unanswered`: the gate refused, or the server gave no reply): its pass rate
+would measure the model server, not the prompt. Rationale: ADR-0086.
 
 `holdout(items, seed=...)` is the seeded per-stratum split a prompt tuner never trains on, so a
 candidate is graded out of sample.
@@ -35,7 +37,7 @@ one), so a recording keeps every attempt and not only the last.
 Invariants:
     - `fire` and `fire_pack` never raise for a model or wire failure: the item's outcome names it.
     - A row whose model never answered fails every call grader with its reason; the board names the
-      outage instead of grading an absence.
+      outage instead of grading an absence. `fire_pack` does not grade such a run at all.
 """
 
 from __future__ import annotations
@@ -261,12 +263,27 @@ def resolve_pack(
     return resolve(pack, registry=_Chained(registry), import_roots=import_roots)
 
 
+#: Outcomes of a call the model never answered: the gate refused it, or the model server could not
+#: be reached or gave no reply. Every other outcome is the model's answer to this prompt, good or bad.
+UNANSWERED = frozenset({"gated", "unavailable"})
+
+
+def unanswered(outs: Mapping[str, Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """Return the fired results (`fire_one`) the model never answered, in `outs` order.
+
+    A pass rate over such a run measures the model server, not the prompt. `request_fault`,
+    `truncated`, `invalid` and `refused` are not in it: each is what this prompt got back.
+    """
+    return [o for o in outs.values() if o.get("outcome") in UNANSWERED]
+
+
 @dataclass(frozen=True)
 class GoldenRun:
     """One golden run of a resolved pack.
 
     Attributes:
-        status: `ran`, or `could_not_run` when nothing was fired.
+        status: `ran`, or `could_not_run` when nothing was fired or the model never answered an
+            item (`unanswered`).
         reason: Why the run could not run; empty when it ran.
         stamp: The pack's stamp (`pack`, `version`, `sha`, `identity`), the role's `tier` and
             `model`, `table_fingerprint` (None when the caller passed none) and
@@ -274,7 +291,7 @@ class GoldenRun:
             not the model it names). Two runs are comparable only when `identity` and
             `output_schema_sha` match.
         rows: The graded rows (`rows_of`), each carrying `identity`.
-        outs: `fire`'s results by item id.
+        outs: `fire`'s results by item id; kept on a run the model never answered, as the evidence.
         board: The evaluator's board; None when the run could not run.
     """
 
@@ -336,8 +353,9 @@ async def fire_pack(
 
     Returns:
         The run. No golden set or no graders declared, a missing, unreadable or empty golden file,
-        or an item whose slots do not render the pack's template is `could_not_run` with the
-        reason, never a pass over zero items or zero graders. The board grades the pack's own
+        an item whose slots do not render the pack's template, or one item the model never
+        answered (`unanswered`) is `could_not_run` with the reason, never a pass over zero items
+        or zero graders and never a fail the model server earned. The board grades the pack's own
         graders.
 
     Invariants:
@@ -353,9 +371,9 @@ async def fire_pack(
         "output_schema_sha": resolved.output_schema_sha,
     }
 
-    def could_not_run(reason: str) -> GoldenRun:
+    def could_not_run(reason: str, outs: Mapping[str, Mapping[str, Any]] | None = None) -> GoldenRun:
         emit(logging.WARNING, "golden_run", {**stamp, "status": "could_not_run", "reason": reason})
-        return GoldenRun("could_not_run", reason, stamp)
+        return GoldenRun("could_not_run", reason, stamp, outs=outs or {})
 
     if resolved.golden is None:
         return could_not_run("the pack declares no golden set")
@@ -387,6 +405,10 @@ async def fire_pack(
         parallel=parallel,
         on_event=on_event,
     )
+    if dead := unanswered(outs):
+        first = f"{dead[0].get('outcome')}: {dead[0].get('reason')}"
+        why = f"the model never answered {len(dead)}/{len(outs)} item(s) ({first})"
+        return could_not_run(why[:_REASON_CAP], outs)
     board_role = replace(role, graders=tuple(resolved.graders))
     board, rows = grade(items, outs, board_role, evaluator or GauntletEvaluator(), table=resolved.graders)
     rows = [{**r, "identity": pack.identity} for r in rows]
@@ -441,6 +463,7 @@ def holdout(
 __all__ = [
     "HOLDOUT_SHARE",
     "PARALLEL",
+    "UNANSWERED",
     "Generate",
     "GeneratorFor",
     "GoldenRun",
@@ -455,4 +478,5 @@ __all__ = [
     "read_golden",
     "resolve_pack",
     "rows_of",
+    "unanswered",
 ]

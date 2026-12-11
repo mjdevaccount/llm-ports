@@ -836,6 +836,7 @@
   "HOLDOUT_SHARE",
   "OutputFor",
   "PARALLEL",
+  "UNANSWERED",
   "citations_resolve",
   "fire",
   "fire_one",
@@ -845,7 +846,8 @@
   "monitors",
   "read_golden",
   "resolve_pack",
-  "rows_of"
+  "rows_of",
+  "unanswered"
  ],
  "llm_ports.evals.grounder_claims": [
   "ClaimText",
