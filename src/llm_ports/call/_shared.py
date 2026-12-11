@@ -14,9 +14,11 @@ Invariants:
       time with the store's.
     - A slot is released when the block exits, by return, exception or cancellation. A process
       that dies holds its slot for at most `lease_s`.
-    - A store that raises never blocks a call: the call goes ahead without a shared slot, and the
-      event `slot_store_failed` says so (the server or gateway in front of the model is then the
-      only cap, as it was before).
+    - A store that raises, or does not answer within `store_timeout_s`, never blocks a call: the
+      call goes ahead without a shared slot, and the event `slot_store_failed` says so (the server
+      or gateway in front of the model is then the only cap, as it was before). Its place in the
+      queue is dropped, so the calls behind it are not held up by an entry nobody refreshes.
+    - A caller's cancellation is never swallowed here.
     - No vendor import: the store is a port.
 
 Rationale: ADR-0088.
@@ -25,7 +27,6 @@ Rationale: ADR-0088.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 import uuid
 from collections.abc import AsyncIterator, Mapping
@@ -49,11 +50,13 @@ class SharedLimiter:
             every third of it.
         poll_s: The first wait between two looks at the queue; it doubles up to `poll_max_s`.
         poll_max_s: The longest wait between two looks.
+        store_timeout_s: The longest one store call may take before it counts as failed; capped at
+            a third of the lease.
         on_event: Where `slot_store_failed` and `slot_lost` go; None logs them.
 
     Raises:
-        ValueError: A slot count below 1, or a lease or poll interval that is not positive, or a
-            poll interval not shorter than a third of the lease.
+        ValueError: A slot count below 1, or a lease, poll interval or store timeout that is not
+            positive, or a poll interval not shorter than a third of the lease.
 
     Rationale: ADR-0088.
     """
@@ -68,12 +71,13 @@ class SharedLimiter:
         lease_s: float = 30.0,
         poll_s: float = 0.25,
         poll_max_s: float = 2.0,
+        store_timeout_s: float = 5.0,
         on_event: EventHook | None = None,
     ) -> None:
         if any(n < 1 for n in slots.values()) or (default is not None and default < 1):
             raise ValueError("SharedLimiter: a slot count must be >= 1")
-        if lease_s <= 0 or poll_s <= 0 or poll_max_s < poll_s:
-            raise ValueError("SharedLimiter: need lease_s > 0 and 0 < poll_s <= poll_max_s")
+        if lease_s <= 0 or poll_s <= 0 or poll_max_s < poll_s or store_timeout_s <= 0:
+            raise ValueError("SharedLimiter: need lease_s > 0, 0 < poll_s <= poll_max_s and store_timeout_s > 0")
         if poll_max_s >= lease_s / 3:
             raise ValueError("SharedLimiter: poll_max_s must be under a third of lease_s, or a waiter lapses")
         self._store = store
@@ -83,6 +87,8 @@ class SharedLimiter:
         self._lease_s = lease_s
         self._poll_s = poll_s
         self._poll_max_s = poll_max_s
+        self._store_s = min(store_timeout_s, lease_s / 3)
+        self._dropping: set[asyncio.Task[None]] = set()
         self._emit = guarded_events(on_event, "llm_ports.call")
         self._failed = 0
         self._lost = 0
@@ -111,34 +117,38 @@ class SharedLimiter:
         loop = asyncio.get_running_loop()
         holder = uuid.uuid4().hex
         started = loop.time()
-        held = False
+        entered = True  # False once the store failed and the entry was already dropped
         try:
             try:
                 async with asyncio.timeout(self._max_wait_s):
-                    held = await self._wait(group, holder, size, rank)
+                    entered = await self._wait(group, holder, size, rank)
             except TimeoutError:
                 raise SlotWaitExceeded(group, loop.time() - started) from None
-            beat = asyncio.create_task(self._beat(group, holder)) if held else None
+            beat = asyncio.create_task(self._beat(group, holder)) if entered else None
             try:
                 yield loop.time() - started
             finally:
                 if beat is not None:
                     beat.cancel()
-                    with contextlib.suppress(asyncio.CancelledError):
-                        await beat
+                    await asyncio.wait([beat])  # not `await beat`: that would eat the caller's own cancel
         finally:
-            await asyncio.shield(self._release(group, holder))
+            if entered:
+                await asyncio.shield(self._release(group, holder))
 
     async def _wait(self, group: str, holder: str, size: int, rank: int) -> bool:
         """Poll until the slot is held; False when the store failed and the call goes on without one."""
         pause = self._poll_s
         while True:
             try:
-                if await self._store.claim(group, holder, size=size, rank=rank, lease_s=self._lease_s):
-                    return True
+                async with asyncio.timeout(self._store_s):
+                    if await self._store.claim(group, holder, size=size, rank=rank, lease_s=self._lease_s):
+                        return True
             except Exception as exc:
                 self._failed += 1
                 self._event("slot_store_failed", group, exc)
+                drop = asyncio.create_task(self._release(group, holder))  # not awaited: the call goes on now
+                self._dropping.add(drop)
+                drop.add_done_callback(self._dropping.discard)
                 return False
             await asyncio.sleep(pause)
             pause = min(pause * 2, self._poll_max_s)
@@ -147,7 +157,9 @@ class SharedLimiter:
         while True:
             await asyncio.sleep(self._lease_s / 3)
             try:
-                if not await self._store.renew(group, holder, lease_s=self._lease_s):
+                async with asyncio.timeout(self._store_s):
+                    kept = await self._store.renew(group, holder, lease_s=self._lease_s)
+                if not kept:
                     self._lost += 1
                     self._event("slot_lost", group, None)
                     return
@@ -156,7 +168,8 @@ class SharedLimiter:
 
     async def _release(self, group: str, holder: str) -> None:
         try:
-            await self._store.release(group, holder)
+            async with asyncio.timeout(self._store_s):
+                await self._store.release(group, holder)
         except Exception as exc:
             self._event("slot_store_failed", group, exc)
 

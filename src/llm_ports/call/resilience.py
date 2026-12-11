@@ -121,7 +121,7 @@ class _Lane:
         except BaseException:
             if entry[2].done() and not entry[2].cancelled():
                 self.give()  # the slot was handed over as the wait was cancelled: pass it on
-            else:
+            elif entry in self.waiting:  # `give` may have dropped it already, in this same tick
                 self.waiting.remove(entry)
                 heapq.heapify(self.waiting)
             raise

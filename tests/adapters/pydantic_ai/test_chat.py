@@ -187,6 +187,20 @@ async def test_tool_choice_and_parallel_settings() -> None:
     assert res.outcome == "ok" and [t.name for t in infos[-1].function_tools] == ["echo"]
 
 
+async def test_the_request_s_priority_reaches_the_limiter() -> None:
+    asked: list[tuple[str, str]] = []
+
+    class Spy:
+        @asynccontextmanager
+        async def slot(self, group: str, priority: str = "standard") -> AsyncIterator[float]:
+            asked.append((group, priority))
+            yield 0.0
+
+    chat = PydanticAIChat(_turns("one"), policy=NONE, limiter=Spy())
+    assert (await chat.chat(_req(concurrency_group="g", priority="background"))).value == "one"
+    assert asked == [("g", "background")]
+
+
 async def test_a_slot_wait_past_its_bound_is_rate_limited() -> None:
     limiter = LocalLimiter({"g": 1}, max_wait_s=0.01)
     hold = asyncio.Event()

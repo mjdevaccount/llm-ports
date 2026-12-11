@@ -552,7 +552,8 @@ class Role:
             state `cache`.
 
     Raises:
-        ValueError: `tier` is not in `TIERS`, or `gates` names a grader `graders` does not.
+        ValueError: `tier` is not in `TIERS`, `gates` names a grader `graders` does not, or
+            `priority` is not a known class.
     """
 
     TIERS: ClassVar[Mapping[str, Tier]] = {}
@@ -585,6 +586,8 @@ class Role:
 
     def __post_init__(self) -> None:
         _bounds(f"role {self.name!r}", self.attempt_timeout_s, self.first_event_timeout_s)
+        if self.priority is not None:
+            priority_rank(self.priority)
         if self.tier not in self.TIERS:
             raise ValueError(f"role {self.name!r}: unknown tier {self.tier!r} (have {sorted(self.TIERS)})")
         ungraded = [g for g in self.gates if g not in self.graders]

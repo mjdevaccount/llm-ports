@@ -476,6 +476,7 @@ class SlotStore(Protocol):
 
     Invariants an implementation keeps:
         - `claim` is atomic per group: two concurrent claims never both take the last slot.
+        - Groups are counted apart: an entry of one group never fills a slot of another.
         - A lapsed entry counts as absent in every method.
         - Waiting entries are ordered by `rank`, then by the time the holder FIRST claimed; a
           repeated claim keeps that time.
@@ -486,8 +487,9 @@ class SlotStore(Protocol):
     async def claim(self, group: str, holder: str, *, size: int, rank: int, lease_s: float) -> bool:
         """Join or stay in the queue of `group` and take a slot when it is this holder's turn.
 
-        It is this holder's turn when fewer than `size` live entries hold a slot and no live
-        waiting entry is ordered before it. Each call refreshes the holder's lease.
+        It is this holder's turn when the live entries holding a slot, plus the live waiting
+        entries ordered before it, number fewer than `size`: two free slots serve the first two
+        waiters, whichever of them asks first. Each call refreshes the holder's lease.
 
         Returns:
             True when the holder now holds a slot; False while it waits.

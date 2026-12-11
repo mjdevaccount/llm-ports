@@ -48,8 +48,8 @@ class MemorySlotStore:
         me.expires = self._clock() + lease_s
         if not me.held:
             taken = sum(e.held for e in live.values())
-            ahead = any(not e.held and (e.rank, e.since) < (me.rank, me.since) for e in live.values())
-            me.held = taken < size and not ahead
+            ahead = sum(not e.held and (e.rank, e.since) < (me.rank, me.since) for e in live.values())
+            me.held = taken + ahead < size
         return me.held
 
     async def renew(self, group: str, holder: str, *, lease_s: float) -> bool:
