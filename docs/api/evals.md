@@ -55,3 +55,9 @@
 ::: llm_ports.evals.grounder_claims
     options:
       show_root_heading: false
+
+## `llm_ports.evals.rubric`
+
+::: llm_ports.evals.rubric
+    options:
+      show_root_heading: false

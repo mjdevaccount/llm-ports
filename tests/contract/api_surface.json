@@ -718,7 +718,8 @@
   "judge",
   "labels",
   "refute",
-  "regold"
+  "regold",
+  "rubric"
  ],
  "llm_ports.evals.calibration": [
   "BLIND",
@@ -912,6 +913,16 @@
   "same_state",
   "settled",
   "window_start"
+ ],
+ "llm_ports.evals.rubric": [
+  "Abstained",
+  "Answers",
+  "Item",
+  "Measured",
+  "Rubric",
+  "answer",
+  "examples",
+  "measure"
  ],
  "llm_ports.evals.settle": [
   "Settled",

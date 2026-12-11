@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `evals.rubric`: a judge and a human answer the same rubric. `measure` returns each item's
+  agreement on the rows both sides decided, one pooled agreement, each side's abstentions and the
+  share of rows where they agreed an item could be decided. An undecided answer makes no pair;
+  `Rubric.unpooled` items keep their own reading and stay out of the pool. (ADR-0081)
+
 ## [2.14.0] - 2026-12-11
 
 ### Added
