@@ -6,7 +6,19 @@ variables, the pinned OpenTelemetry names (`observability.semconv`), the usage-l
 doing before any tracer sees it (`InFlight`, `TurnClock`).
 """
 
-from llm_ports.observability._context import LIVE_SOURCE, current_feature, current_source, llm_feature, llm_source
+from llm_ports.observability._context import (
+    LIVE_SOURCE,
+    UNKNOWN_CALLER,
+    caller_hint,
+    current_feature,
+    current_prompt,
+    current_session,
+    current_source,
+    llm_feature,
+    llm_prompt,
+    llm_session,
+    llm_source,
+)
 from llm_ports.observability._events import HOOK_FAILED, EventHook, guarded_events, hook_failed, log_events
 from llm_ports.observability._live import ELAPSED_DIGITS, InFlight, TurnClock
 from llm_ports.observability._noop import NoopGeneration, NoopTracer
@@ -28,6 +40,7 @@ __all__ = [
     "LIVE_SOURCE",
     "SINK_FAILED",
     "STATUS_MAX",
+    "UNKNOWN_CALLER",
     "UNMEASURED_KEY",
     "EventHook",
     "InFlight",
@@ -38,11 +51,16 @@ __all__ = [
     "TeeGeneration",
     "TeeTracer",
     "TurnClock",
+    "caller_hint",
     "current_feature",
+    "current_prompt",
+    "current_session",
     "current_source",
     "guarded_events",
     "hook_failed",
     "llm_feature",
+    "llm_prompt",
+    "llm_session",
     "llm_source",
     "log_events",
     "observe",

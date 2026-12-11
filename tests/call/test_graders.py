@@ -462,3 +462,22 @@ def test_the_board_grades_the_system_text_as_the_live_call_does() -> None:
     row = {"prompt": "say it", "value": "the cap is 742"}
     assert board["numbers_from_inputs"]({**row, "system": "Cap: 742."}) == (True, "")
     assert not board["numbers_from_inputs"](row)[0]
+
+
+class TestDeclaredNulls:
+    """A null is an answer only where the prompt lists the path and the model types it nullable."""
+
+    def test_a_listed_path_the_model_types_nullable_counts(self) -> None:
+        typed = sorted(cg.nullable_paths(_Order))
+        assert typed
+        assert cg.declared_nulls([typed[0]], _Order) == {typed[0]}
+
+    def test_a_listed_path_the_model_does_not_type_nullable_is_dropped(self) -> None:
+        typed = sorted(cg.nullable_paths(_Order))
+        assert cg.declared_nulls([typed[0], "not.a.field"], _Order) == {typed[0]}
+
+    def test_a_typed_path_the_prompt_does_not_list_is_not_exempt(self) -> None:
+        assert cg.declared_nulls([], _Order) == frozenset()
+
+    def test_no_model_exempts_nothing(self) -> None:
+        assert cg.declared_nulls(["a"], None) == frozenset()
