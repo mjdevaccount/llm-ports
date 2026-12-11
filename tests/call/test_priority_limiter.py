@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import tomllib
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from llm_ports.call import request_for, roles
 from llm_ports.call.resilience import LocalLimiter, SharedLimiter
-from llm_ports.call.roles import load_tiers
+from llm_ports.call.roles import TableInvalid, load_tiers
 from llm_ports.ports import PRIORITIES, Limiter, SlotStore, SlotWaitExceeded, priority_rank
 from llm_ports.testing import MemorySlotStore
 from llm_ports.testing.conformance import check_limiter, check_slot_store
@@ -238,32 +241,31 @@ class TestSharedLimiter:
 
 
 class TestTierPriority:
-    TABLE: dict[str, Any] = {
-        "schema": 2,
-        "ladder": {"short": 30},
-        "providers": {"local": {"kind": "openai-compatible", "base_url": "http://x/v1"}},
-        "models": {"m": {"id": "m-1", "provider": "local", "self_hosted": True}},
-        "tiers": {
-            "chat": {"model": "m", "timeout": "short", "priority": "interactive"},
-            "fill": {"model": "m", "timeout": "short"},
-        },
-    }
+    @staticmethod
+    def _table(priority: str) -> dict[str, Any]:
+        raw = tomllib.loads((Path(__file__).parent.parent / "fixtures" / "llm_tiers_v2.toml").read_text("utf-8"))
+        raw["tiers"]["local"]["priority"] = priority
+        return raw
 
     def test_a_tier_names_its_class_and_the_request_carries_it(self) -> None:
-        from llm_ports.call import request_for, roles
-
-        table = load_tiers(self.TABLE)
+        table = load_tiers(self._table("interactive"))
+        other = next(n for n in table.tiers if n != "local")
 
         class Role(roles.Role):
             TIERS = table.tiers
 
-        assert request_for(Role("a", tier="chat"), prompt="p").priority == "interactive"
-        assert request_for(Role("b", tier="fill"), prompt="p").priority == "standard"
-        assert request_for(Role("c", tier="chat", priority="background"), prompt="p").priority == "background"
+        assert table.tiers["local"].priority == "interactive"
+        assert request_for(Role("a", tier="local"), prompt="p").priority == "interactive"
+        assert request_for(Role("b", tier=other), prompt="p").priority == "standard"
+        assert request_for(Role("c", tier="local", priority="background"), prompt="p").priority == "background"
+
+    def test_a_table_that_names_no_class_keeps_its_fingerprint(self) -> None:
+        plain = self._table("interactive")
+        del plain["tiers"]["local"]["priority"]
+        on_disk = load_tiers(Path(__file__).parent.parent / "fixtures" / "llm_tiers_v2.toml")
+        assert load_tiers(plain).fingerprint() == on_disk.fingerprint()
+        assert load_tiers(self._table("interactive")).fingerprint() != on_disk.fingerprint()
 
     def test_an_unknown_class_in_the_table_is_refused(self) -> None:
-        from llm_ports.call.roles import TableInvalid
-
-        bad = {**self.TABLE, "tiers": {"chat": {"model": "m", "timeout": "short", "priority": "urgent"}}}
         with pytest.raises(TableInvalid, match="priority"):
-            load_tiers(bad)
+            load_tiers(self._table("urgent"))

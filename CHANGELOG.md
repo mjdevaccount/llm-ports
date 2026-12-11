@@ -13,6 +13,17 @@ All notable changes to this project are documented here. The format is based on
   `done`, `failed` and `deferred`. The first outage (`not_the_input`) stops the run and defers the
   unsent items; an optional `FailureBudget` does the same for a run of real failures. Tokens are a
   strict sum. (ADR-0087)
+- `Priority` (`interactive`, `standard`, `background`): `GenRequest.priority` and
+  `ChatRequest.priority`, named by a tier (`[tiers.<name>] priority`) or a role
+  (`Role(priority=)`). `LocalLimiter` serves a better class first. (ADR-0088)
+- `call.resilience.SharedLimiter` and the `SlotStore` port: one slot count per group across
+  every process on the store, held under a lease. `testing.MemorySlotStore` is the reference
+  store and `conformance.check_slot_store` its contract. (ADR-0088)
+
+### Changed
+
+- `Limiter.slot` takes a second parameter, `priority`. A `Limiter` written against the old
+  signature must add it; adapters now pass it on every call. (ADR-0088)
 
 ## [2.18.0] - 2026-12-11
 
