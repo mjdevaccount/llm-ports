@@ -39,7 +39,7 @@ from typing import Any, Literal, Protocol
 
 from llm_ports.call.roles import Role
 from llm_ports.evals.claims import GROUNDED, LABELS, CaseLabel, ClaimLabel, Fact, fact_table
-from llm_ports.evals.decompose import Kind, Leaf, Prematch, facts_from_text, leaves, norm, prematch
+from llm_ports.evals.decompose import KINDS, Kind, Leaf, Prematch, enums, facts_from_text, leaves, norm, prematch
 from llm_ports.evals.refute import GenerateFn
 from llm_ports.ports import json_output
 from llm_ports.prompts import Pack
@@ -333,6 +333,90 @@ class Policy:
         return Prematch(pm.label, pm.reason, (*own.hints, *pm.hints)) if own is not None else pm
 
 
+#: The keys one field's spec may hold in a field map (`policy_from_fields`).
+FIELD_KEYS = frozenset({"kind", "material", "ask", "guide"})
+#: Field-map names with a meaning of their own: every prose sentence, and any field not named.
+SENTENCE_FIELD, ANY_FIELD = "sentence", "*"
+_QUESTIONS = ("grounding", "contradiction")
+
+#: One field's entry in a field map: `kind`, `material`, `ask`, `guide`, plus the consumer's own keys.
+FieldSpec = Mapping[str, Any]
+#: The consumer's pre-match for one leaf, given the leaf's spec. Returns a ruling or None.
+SpecPre = Callable[[FieldSpec, Leaf], Prematch | None]
+
+
+def check_fields(fields: Mapping[str, FieldSpec | None], *, where: str = "", extra_keys: Collection[str] = ()) -> None:
+    """Refuse a field map with a key, kind or question this module does not know.
+
+    Args:
+        fields: Field name to its spec; a None spec is an empty one.
+        where: A prefix for the error, naming the file and the role the map belongs to.
+        extra_keys: The consumer's own spec keys, allowed beside `FIELD_KEYS`.
+
+    Raises:
+        ValueError: A spec holds an unknown key, a `kind` outside `decompose.KINDS`, or an `ask`
+            that is neither `grounding` nor `contradiction`. A typo in a field map fails where
+            it is loaded, so no reply is judged under a default the author did not choose.
+    """
+    known = FIELD_KEYS | frozenset(extra_keys)
+    for name, spec in fields.items():
+        spec = spec or {}
+        if set(spec) - known or spec.get("kind", "free") not in KINDS or spec.get("ask", "grounding") not in _QUESTIONS:
+            raise ValueError(f"{where}{name}: bad spec {dict(spec)!r}")
+
+
+def field_spec(fields: Mapping[str, FieldSpec | None], leaf: Leaf) -> FieldSpec:
+    """Return the spec a leaf is read under: its field's, `sentence` for prose, else `*`, else empty."""
+    name = SENTENCE_FIELD if leaf.path.startswith("sentence[") else leaf.field
+    return fields.get(name) or fields.get(ANY_FIELD) or {}
+
+
+def policy_from_fields(
+    fields: Mapping[str, FieldSpec | None], schema: Mapping[str, Any] | None = None, *, pre: SpecPre | None = None
+) -> Policy:
+    """Build a `Policy` from a field map and the reply's JSON schema.
+
+    Args:
+        fields: Field name to spec. `kind` sets the leaf's kind, `material` (default true)
+            whether it counts, `ask` the question, `guide` a definition shown to the judge as a
+            hint. `sentence` is every prose sentence and `*` any field not named.
+        schema: The reply's JSON schema; its enums become `Policy.allowed`.
+        pre: The consumer's own pre-match, called with the leaf's spec and the leaf. A ruling
+            it returns is final; None falls through to the `guide` hint.
+
+    Returns:
+        The policy. A leaf with no `kind` is `classify` when the schema gives its field an
+        enum, `free` when it is a prose sentence, else `extract`. A leaf with no `ask` is asked
+        `question_for`.
+
+    Never raises; call `check_fields` when the map is loaded.
+    """
+    allowed = enums(schema)
+
+    def kind_of(leaf: Leaf) -> Kind:
+        if kind := field_spec(fields, leaf).get("kind"):
+            return kind  # type: ignore[no-any-return]
+        if leaf.field in allowed:
+            return "classify"
+        return "free" if leaf.path.startswith("sentence[") else "extract"
+
+    def material_of(leaf: Leaf) -> bool:
+        return bool(field_spec(fields, leaf).get("material", True))
+
+    def question_of(leaf: Leaf, kind: Kind) -> Question:
+        ask: Question | None = field_spec(fields, leaf).get("ask")
+        return ask or question_for(leaf, kind)
+
+    def own(leaf: Leaf, _kind: Kind) -> Prematch | None:
+        spec = field_spec(fields, leaf)
+        if pre is not None and (hit := pre(spec, leaf)) is not None:
+            return hit
+        guide = spec.get("guide")
+        return Prematch(None, "", (f"field definition: {' '.join(str(guide).split())}",)) if guide else None
+
+    return Policy(kind_of=kind_of, material_of=material_of, question_of=question_of, pre=own, allowed=allowed)
+
+
 async def grade(
     reply: str,
     input_text: str,
@@ -388,15 +472,19 @@ async def grade(
 
 
 __all__ = [
+    "ANY_FIELD",
     "CLAIM_CAP",
     "CONTRADICTION_LABELS",
+    "FIELD_KEYS",
     "MAX_CITED",
     "QUOTE_CHARS",
     "REASON_CHARS",
+    "SENTENCE_FIELD",
     "Ask",
     "CaseRuling",
     "ClaimJudge",
     "ClaimVerdict",
+    "FieldSpec",
     "GenerateClaimJudge",
     "KindOf",
     "MaterialOf",
@@ -405,9 +493,13 @@ __all__ = [
     "PreMatch",
     "Question",
     "QuestionOf",
+    "SpecPre",
     "aggregate",
+    "check_fields",
     "claim_slots",
+    "field_spec",
     "grade",
+    "policy_from_fields",
     "question_for",
     "read_verdict",
     "verdict_schema",
