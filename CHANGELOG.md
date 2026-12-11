@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-11
+
 ### Changed
 
 - `call.generate(web=True)` sends `output_retries=0` (ADR-0072). A re-ask made a web tier run its
