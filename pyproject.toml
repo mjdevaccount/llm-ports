@@ -243,6 +243,7 @@ modules = [
     "llm_ports.adapters.langfuse",
     "llm_ports.adapters.lettucedetect",
     "llm_ports.adapters.litellm_proxy",
+    "llm_ports.adapters.llamacpp",
     "llm_ports.adapters.mcp",
     "llm_ports.adapters.numpy_knn",
     "llm_ports.adapters.otel",

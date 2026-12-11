@@ -57,6 +57,7 @@ ADAPTERS = {
     "llm_ports.adapters.langfuse": ("langfuse", "langfuse"),
     "llm_ports.adapters.litellm_proxy.health": ("http", "httpx"),
     "llm_ports.adapters.litellm_proxy.routes": ("http", "httpx"),
+    "llm_ports.adapters.llamacpp": ("http", "httpx"),
     "llm_ports.adapters.mcp": ("mcp", "mcp"),
     "llm_ports.adapters.numpy_knn": ("knn", "numpy"),
     "llm_ports.adapters.otel": ("otel", "opentelemetry"),

@@ -285,6 +285,15 @@
   "summarise_routes",
   "vendor_chat_routes"
  ],
+ "llm_ports.adapters.llamacpp": [
+  "DEADLINE_S",
+  "LOADING",
+  "LlamaCppProbe",
+  "LlamaCppTokenCounter",
+  "ServerProps",
+  "props_from",
+  "read_props"
+ ],
  "llm_ports.adapters.mcp": [
   "ADDITIVE",
   "DESTRUCTIVE",

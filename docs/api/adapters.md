@@ -38,6 +38,12 @@
     options:
       show_root_heading: false
 
+## `llm_ports.adapters.llamacpp`
+
+::: llm_ports.adapters.llamacpp
+    options:
+      show_root_heading: false
+
 ## `llm_ports.adapters.gepa`
 
 ::: llm_ports.adapters.gepa
