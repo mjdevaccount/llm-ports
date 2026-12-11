@@ -21,6 +21,9 @@ All notable changes to this project are documented here. The format is based on
   store and `conformance.check_slot_store` its contract. A store that raises or does not answer
   within `store_timeout_s` never holds a call: it runs without a shared slot and
   `slot_store_failed` says so. (ADR-0088)
+- `PydanticAIEmbedder` and `HttpReranker` take `limiter=`, `group=` and `priority=`: one slot per
+  embedding batch and per rerank call, so both are inside the same count as generation. A wait
+  past the limiter's bound is `rate_limited` / `local_limiter`. (ADR-0088)
 
 ### Changed
 

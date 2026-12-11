@@ -65,7 +65,9 @@ that queue at all.
 - A process that dies holds its slot until its lease lapses (30 s by default).
 - A call cancelled while its `claim` is in flight can leave a held entry nobody renews, when the
   store commits the claim after the release that follows the cancel. The lease ends it.
-- Embedding and rerank adapters take no limiter yet, so their calls are outside the count.
+- `PydanticAIEmbedder` and `HttpReranker` take `limiter=`, `group=` and `priority=` at
+  construction: an embedder holds one slot per batch, a reranker one per call. Neither port's
+  request carries a priority, so the class is the adapter instance's.
 - `check_slot_store` runs one caller at a time. It does not prove that two claims racing for the
   last slot never both win; a store's author proves that against the store.
 - `slot_lost` is emitted when a renewal finds the lease gone. The call is not cancelled: the

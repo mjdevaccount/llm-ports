@@ -64,10 +64,14 @@ from llm_ports.ports import (
     EmbedInput,
     Failure,
     GatewayReader,
+    Limiter,
     Pricer,
+    Priority,
+    SlotWaitExceeded,
     Usage,
     WirePolicy,
     failure,
+    priority_rank,
 )
 from llm_ports.ports.outcomes import exception_chain, failure_reason
 
@@ -157,10 +161,15 @@ class PydanticAIEmbedder:
         gateway: Reads a gateway's response headers (e.g. the module `adapters.litellm_proxy`).
         on_event: Receives `llm_pricer_failed`, `llm_gateway_header_invalid` and `llm_wire_retry`;
             without one they go to the stdlib logger `llm_ports.adapters.pydantic_ai`.
+        limiter: Caps the requests in flight per group; None sends without waiting. One slot is
+            held per batch, so a long `embed` lets a better call in between its batches. A wait
+            past the limiter's bound is `rate_limited` with `provider_code="local_limiter"`.
+        group: The limiter group; the model name when None.
+        priority: The class every request of this embedder waits under.
 
     Raises:
         ValueError: When neither or both of `model` and `model_for` are given, both `retry` and
-            `policy` are given, `stamp` is empty, or `batch_size` is below 1.
+            `policy` are given, `stamp` is empty, `batch_size` is below 1, or `priority` is unknown.
     """
 
     def __init__(
@@ -178,7 +187,11 @@ class PydanticAIEmbedder:
         gateway: GatewayReader | None = None,
         on_event: EventHook | None = None,
         policy: WirePolicy | None = None,
+        limiter: Limiter | None = None,
+        group: str | None = None,
+        priority: Priority = "standard",
     ) -> None:
+        priority_rank(priority)
         if (model is None) == (model_for is None):
             raise ValueError("PydanticAIEmbedder: pass exactly one of model= or model_for=")
         if retry is not None and policy is not None:
@@ -198,6 +211,9 @@ class PydanticAIEmbedder:
         self._pricer = pricer
         self._gateway = gateway
         self._emit: EventHook = guarded_events(on_event, "llm_ports.adapters.pydantic_ai")
+        self._limiter = limiter
+        self._group = group
+        self._priority: Priority = priority
 
     @property
     def stamp(self) -> str:
@@ -241,7 +257,11 @@ class PydanticAIEmbedder:
             return await embedder.embed(batch, input_type=input_type)
 
         try:
-            return await wire.run(send, judge_for(cap, extra=(), gated=self._gated))
+            if self._limiter is None:
+                return await wire.run(send, judge_for(cap, extra=(), gated=self._gated))
+            # one slot per batch, kept across its re-sends: a better call gets in between batches
+            async with self._limiter.slot(self._group or tally.requested, self._priority):
+                return await wire.run(send, judge_for(cap, extra=(), gated=self._gated))
         finally:
             tally.retries += len(wire.attempts)
 
@@ -276,6 +296,9 @@ class PydanticAIEmbedder:
                         vecs = await self._embed_on(model, inputs, input_type, tally)
             except _Invalid as exc:
                 return self._done((), failure("invalid_output", reason=str(exc)), tally, cap.replies)
+            except SlotWaitExceeded as exc:
+                got = failure("rate_limited", provider_code="local_limiter", reason=str(exc))
+                return self._done((), got, tally, cap.replies)
             except Exception as exc:  # the port never raises for a model, wire or gate failure
                 return self._done((), self._failure(exc, cap.last), tally, cap.replies)
         return self._done(tuple(vecs), None, tally, cap.replies)

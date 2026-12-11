@@ -44,8 +44,10 @@ Example:
 
 from __future__ import annotations
 
+import contextlib
 import math
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import replace
 from typing import Any
 
@@ -53,7 +55,17 @@ from llm_ports._extras import extra
 from llm_ports.adapters._classify import ERROR_MESSAGE_MAX, WireFacts, classify_core
 from llm_ports.adapters._retry import Judged, WireRetry
 from llm_ports.observability import EventHook, guarded_events
-from llm_ports.ports import Answered, Failure, Reranked, WirePolicy, failure
+from llm_ports.ports import (
+    Answered,
+    Failure,
+    Limiter,
+    Priority,
+    Reranked,
+    SlotWaitExceeded,
+    WirePolicy,
+    failure,
+    priority_rank,
+)
 from llm_ports.ports.outcomes import REASON_MAX, failure_reason
 
 with extra("http"):
@@ -111,9 +123,13 @@ class HttpReranker:
         policy: Which failed requests are re-sent, and how; None sends each request once.
         on_event: Receives `llm_wire_retry`; without one it goes to the stdlib logger
             `llm_ports.adapters.http`.
+        limiter: Caps the calls in flight per group; None sends without waiting. A wait past the
+            limiter's bound is `rate_limited` with `provider_code="local_limiter"`, not retried.
+        group: The limiter group; the model name when None.
+        priority: The class every call of this reranker waits under.
 
     Raises:
-        ValueError: At construction, when `url` or `model` is empty.
+        ValueError: At construction, when `url` or `model` is empty, or `priority` is unknown.
     """
 
     def __init__(
@@ -126,7 +142,11 @@ class HttpReranker:
         transport: httpx.AsyncBaseTransport | None = None,
         policy: WirePolicy | None = None,
         on_event: EventHook | None = None,
+        limiter: Limiter | None = None,
+        group: str | None = None,
+        priority: Priority = "standard",
     ) -> None:
+        priority_rank(priority)
         if not url or not model:
             raise ValueError("HttpReranker: url and model are required")
         self.url = url
@@ -136,6 +156,9 @@ class HttpReranker:
         self._transport = transport
         self._policy = policy if policy is not None else WirePolicy.none()
         self._emit: EventHook = guarded_events(on_event, "llm_ports.adapters.http")
+        self._limiter = limiter
+        self._group = group or model
+        self._priority: Priority = priority
 
     def _failed(self, got: Failure, answered: Answered) -> Reranked:
         return Reranked(
@@ -157,15 +180,22 @@ class HttpReranker:
         def judge(res: Any) -> Judged:
             return (res.failure, seen[0]) if isinstance(res, Reranked) else (None, {})
 
-        async with httpx.AsyncClient(
-            timeout=self._timeout_s, transport=IndexOrderedTransport(self._transport)
-        ) as client:
+        slot: AbstractAsyncContextManager[float] = (
+            contextlib.nullcontext(0.0) if self._limiter is None else self._limiter.slot(self._group, self._priority)
+        )
+        try:
+            async with (
+                slot,
+                httpx.AsyncClient(timeout=self._timeout_s, transport=IndexOrderedTransport(self._transport)) as client,
+            ):
 
-            async def send() -> Reranked:
-                res, seen[0] = await self._once(client, query, documents, asked)
-                return res
+                async def send() -> Reranked:
+                    res, seen[0] = await self._once(client, query, documents, asked)
+                    return res
 
-            res = await wire.run(send, judge)
+                res = await wire.run(send, judge)
+        except SlotWaitExceeded as exc:
+            return self._failed(failure("rate_limited", provider_code="local_limiter", reason=str(exc)), asked)
         return replace(res, attempts=tuple(wire.attempts)) if wire.attempts else res
 
     async def _once(
