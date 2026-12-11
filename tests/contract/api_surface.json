@@ -1410,6 +1410,7 @@
   "byte_sha",
   "content_sha",
   "load",
+  "output_type",
   "registry",
   "resolve",
   "scan",

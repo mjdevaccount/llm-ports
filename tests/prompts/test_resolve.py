@@ -138,3 +138,21 @@ def test_registry_fails_at_build_on_a_mistyped_grader_when_given_the_arguments(t
         prompts.registry(tmp_path, registry=GRADERS)
     (tmp_path / "demo.typo" / "pack.yaml").unlink()
     assert [p.id for p in prompts.registry(tmp_path, registry=GRADERS, import_roots=ROOTS)] == ["demo.good"]
+
+
+def test_output_type_reads_the_one_pointer_without_a_grader_registry(tmp_path: Path) -> None:
+    # `resolve` with no registry refuses a pack that names a grader; the type alone still resolves.
+    pack = _load(tmp_path, "output_schema: tests.prompts.outputs_fixture:Note\ngraders: [echo]\ngolden: golden.json\n")
+    with pytest.raises(prompts.PromptPackInvalid, match="graders"):
+        prompts.resolve(pack, import_roots=ROOTS)
+    assert prompts.output_type(pack, import_roots=ROOTS) is outputs_fixture.Note
+    assert prompts.output_type(_load(tmp_path, "", "demo.prose"), import_roots=ROOTS) is None
+
+
+def test_output_type_raises_on_every_call_for_a_pointer_that_does_not_import(tmp_path: Path) -> None:
+    pack = _load(tmp_path, "output_schema: tests.prompts.nowhere:Ghost\n")
+    for _ in range(2):
+        with pytest.raises(prompts.PromptPackInvalid, match="ModuleNotFoundError"):
+            prompts.output_type(pack, import_roots=ROOTS)
+    with pytest.raises(prompts.PromptPackInvalid, match="under none of the import roots"):
+        prompts.output_type(pack)
