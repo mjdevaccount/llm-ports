@@ -717,7 +717,8 @@
   "golden",
   "judge",
   "labels",
-  "refute"
+  "refute",
+  "regold"
  ],
  "llm_ports.evals.calibration": [
   "BLIND",
@@ -885,6 +886,24 @@
   "refute_prompt",
   "refute_slots",
   "verdicts_schema"
+ ],
+ "llm_ports.evals.regold": [
+  "COULD_NOT_RUN",
+  "Case",
+  "Extra",
+  "Instrument",
+  "Replay",
+  "Row",
+  "Store",
+  "UNJUDGEABLE",
+  "abstained",
+  "cases_for",
+  "instrument_for",
+  "load_cases",
+  "metrics",
+  "same_state",
+  "settled",
+  "window_start"
  ],
  "llm_ports.evals.settle": [
   "Settled",
