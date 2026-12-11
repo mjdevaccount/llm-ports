@@ -8,6 +8,12 @@
     options:
       show_root_heading: false
 
+## `llm_ports.call.batch`
+
+::: llm_ports.call.batch
+    options:
+      show_root_heading: false
+
 ## `llm_ports.call.consistency`
 
 ::: llm_ports.call.consistency

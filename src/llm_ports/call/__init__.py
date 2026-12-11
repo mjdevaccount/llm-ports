@@ -1,11 +1,23 @@
 """The call paths: `generate`, `chat`, `stream`, `grounded` (one call, then prune, render, belt) and `verified` (re-asked until a check passes), their hooks, roles, per-call graders, output schemas, retry and skip.
 
-Submodules: `consistency` (self-consistency: n seeds, a field-wise vote), `context` (budgets, trimming, the cache plan), `roles`, `models` (what a model can do, who serves it), `providers` (providers by name,
+Submodules: `batch` (one call over many items; an outage defers the rest), `consistency` (self-consistency: n seeds, a field-wise vote), `context` (budgets, trimming, the cache plan), `roles`, `models` (what a model can do, who serves it), `providers` (providers by name,
 `build`), `plugins` (provider kinds loaded from the caller's built-ins), `graders`, `schema`, `resilience` (the retry and skip mechanics of a long run), and `tools` (one tool
 call, the same on every agent runtime).
 """
 
-from llm_ports.call import consistency, context, graders, models, plugins, providers, resilience, roles, schema, tools
+from llm_ports.call import (
+    batch,
+    consistency,
+    context,
+    graders,
+    models,
+    plugins,
+    providers,
+    resilience,
+    roles,
+    schema,
+    tools,
+)
 from llm_ports.call._chat import TurnOptions, chat, chat_request_for, stream
 from llm_ports.call._gate import GATES_DROPPED, GATES_FAILED, GATES_REASKED, GateProblem
 from llm_ports.call._generate import (
@@ -55,6 +67,7 @@ __all__ = [
     "TurnOptions",
     "Verified",
     "VerifiedVerdict",
+    "batch",
     "chat",
     "chat_request_for",
     "consistency",
