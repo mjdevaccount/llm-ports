@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.18.0] - 2026-12-11
+
 ### Added
 
 - `evals.calibration.pool` and `Pool`: pairs from several named references pooled, with each
