@@ -462,6 +462,7 @@
   "Batch",
   "Deferred",
   "Fate",
+  "NO_RESULT",
   "OnOutage",
   "Ran",
   "fate",

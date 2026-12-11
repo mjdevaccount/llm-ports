@@ -23,7 +23,9 @@ Invariants:
     - An item is in `failed` only when its call says the item was at fault (`fate`).
     - A deferred item was never sent, or was answered `not_the_input`; it is never counted against
       the failure budget.
-    - No I/O of its own; an exception from `call` cancels the calls in flight and propagates.
+    - No I/O of its own; an exception from `call` cancels the calls in flight and propagates as
+      itself (the first one raised; the task group that carried it is its `__cause__`).
+    - A run never ends early in silence: `stopped` says why whenever an unsent item is deferred.
     - Unknown is never zero: `tokens_in` / `tokens_out` are None once any sent call was unmeasured.
 
 Rationale: ADR-0087.
@@ -44,6 +46,8 @@ from llm_ports.ports import Generated, measured_tokens, not_the_input, strict_su
 Fate = Literal["done", "failed", "outage"]
 #: What a run does when a call comes back `outage`: stop and defer the rest, or go on.
 OnOutage = Literal["defer", "continue"]
+#: `Batch.stopped` when a call ended cancelled although nothing cancelled the run.
+NO_RESULT = "a call ended cancelled without a result"
 
 
 def fate(res: Generated[Any]) -> Fate:
@@ -160,6 +164,7 @@ async def run[I, R](
     Raises:
         ValueError: `concurrency` is below 1.
         TypeError: `judge` is None and a result is not a `Generated`.
+        Exception: Whatever `call` raised, as itself.
     """
     if concurrency < 1:
         raise ValueError("batch.run: concurrency must be >= 1")
@@ -174,7 +179,16 @@ async def run[I, R](
         for i in feed:
             if stopped:
                 return
-            res = await call(todo[i])
+            try:
+                res = await call(todo[i])
+            except asyncio.CancelledError:
+                task = asyncio.current_task()
+                if task is None or task.cancelling():
+                    raise  # the run itself is being cancelled
+                # `call` ended cancelled and nobody cancelled the run: the item has no result.
+                if not stopped:
+                    stopped.append(NO_RESULT)
+                return
             how = judged(res)
             fates[i] = (how, res)
             if how == "outage":
@@ -186,9 +200,13 @@ async def run[I, R](
                 if budget.reason is not None and not stopped:
                     stopped.append(f"failure budget: {budget.reason}")
 
-    async with asyncio.TaskGroup() as tg:
-        for _ in range(min(concurrency, len(todo))):
-            tg.create_task(worker())
+    try:
+        async with asyncio.TaskGroup() as tg:
+            for _ in range(min(concurrency, len(todo))):
+                tg.create_task(worker())
+    except BaseExceptionGroup as group:
+        # The caller wrote a plain loop's `except SomeError`; hand it the error, not the group.
+        raise group.exceptions[0] from group
 
     done: list[Ran[I, R]] = []
     failed: list[Ran[I, R]] = []
@@ -228,4 +246,4 @@ def _outage_line(res: object) -> str:
     return "outage"
 
 
-__all__ = ["Batch", "Deferred", "Fate", "OnOutage", "Ran", "fate", "run"]
+__all__ = ["NO_RESULT", "Batch", "Deferred", "Fate", "OnOutage", "Ran", "fate", "run"]
