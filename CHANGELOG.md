@@ -21,6 +21,10 @@ All notable changes to this project are documented here. The format is based on
   never saw costs None and not $0, a name with nothing accepted has no rate, unpriced calls mark
   the sum understated, and compute seconds sit beside dollars. Totals add only measured values
   and count what they left out. (ADR-0077)
+- `evals.claim_judge.policy_from_fields`, `check_fields` and `field_spec`: a claim `Policy` read
+  from a field map (`kind`, `material`, `ask`, `guide` per field, `sentence` for prose, `*` for
+  any field not named). `check_fields` refuses an unknown key, kind or question where the map is
+  loaded. A consumer's own pre-match receives the leaf's spec. (ADR-0078)
 
 ## [2.12.0] - 2026-12-11
 
