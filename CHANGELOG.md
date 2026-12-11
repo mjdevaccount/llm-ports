@@ -17,6 +17,9 @@ All notable changes to this project are documented here. The format is based on
 
 - `Role.unthink_on_cut`: a thinking reply the token ceiling cut is asked once more on the same
   tier with thinking off (ADR-0072). Off by default. Emits `llm_thinking_cut_reasked`.
+- `LangfuseUsageLedger(read_budget_s=...)`: one bound for a whole read across every request it
+  makes, halvings included (ADR-0073). Past it the read is unreadable. None, the default, sets
+  no bound.
 
 ## [2.9.0] - 2026-12-11
 
