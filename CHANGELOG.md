@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-11
+
 ### Added
 
 - `prompts.output_type(pack, import_roots=...)`: the type a pack's `output_schema` names, by
