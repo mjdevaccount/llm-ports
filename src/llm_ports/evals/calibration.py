@@ -184,6 +184,10 @@ def verdict(results: Sequence[Mapping[str, Any]], *, floor: float = 0.0) -> tupl
     return CALIBRATED, f"calibrated both directions; {blind}/{len(results)} could_not_run"
 
 
+#: `Floors.standing`: every floor met, still open to more pairs, or excluded by its own interval.
+Standing = Literal["clears", "open", "ruled_out"]
+
+
 @dataclass(frozen=True)
 class Reading:
     """One floor of `Floors` read against an `Agreement`.
@@ -235,6 +239,26 @@ class Floors:
         """Return True when `agr` meets every floor."""
         return all(r.met for r in self.readings(agr))
 
+    def standing(self, agr: Agreement) -> Standing:
+        """Return where `agr` stands against the floors: `clears`, `open` or `ruled_out`.
+
+        `ruled_out` is at least `min_labelled` pairs whose 95% interval ends under `min_kappa`: the
+        sample is large enough to read, and its own interval excludes the floor. `open` is everything
+        else that does not clear: too few pairs, an undefined interval, or an interval that still
+        reaches the floor, so more pairs can settle it either way.
+
+        Invariants:
+            - `clears` exactly when `clears(agr)` is True.
+            - An undefined upper end is never `ruled_out`: nothing was measured to rule with.
+            - A statement of the interval, not a proof: about one `ruled_out` in forty is a judge
+              whose true kappa is at the floor.
+        """
+        if self.clears(agr):
+            return "clears"
+        if agr.n >= self.min_labelled and agr.kappa_high is not None and agr.kappa_high < self.min_kappa:
+            return "ruled_out"
+        return "open"
+
 
 @dataclass(frozen=True)
 class Trust:
@@ -266,6 +290,7 @@ def trust(
     bound: Literal["point", "low"] = "point",
     require_seeded: bool = True,
     min_kappa_low: float | None = None,
+    reference: str = "human",
 ) -> Trust:
     """Return whether a judge is trusted, from its agreement with a human and its seeded-bad replay.
 
@@ -285,6 +310,9 @@ def trust(
         require_seeded: Whether a missing replay leaves the judge untrusted.
         min_kappa_low: A second floor on the interval's lower end, read beside `min_kappa`; None
             reads one floor only, as before.
+        reference: What `why` calls the second label of each pair. Name it when the pairs are not
+            all a human's (a pool holding a model's reference grades): the line must not credit
+            a human with a grade a model gave.
 
     Returns:
         The `Trust`. Never raises.
@@ -309,7 +337,7 @@ def trust(
         return Trust(trusted, why, agr, false_fail=ff, human_good=len(good), seeded=seeded)
 
     if agr.n < min_labelled:
-        return out(False, f"{agr.n} human-labelled replies, under {min_labelled}")
+        return out(False, f"{agr.n} {reference}-labelled replies, under {min_labelled}")
     if replay is not None and seeded != CALIBRATED:
         return out(False, f"seeded-bad: {seeded_why}")
     if replay is None and require_seeded:
@@ -319,10 +347,14 @@ def trust(
     if agr.kappa_low is not None and agr.kappa_high is not None:
         shown += f" [{agr.kappa_low:.2f}, {agr.kappa_high:.2f}]"
     if k is None or k < min_kappa:
-        return out(False, f"kappa {shown} under {min_kappa} ({bound}): failed {ff}/{len(good)} human-good replies")
+        return out(
+            False, f"kappa {shown} under {min_kappa} ({bound}): failed {ff}/{len(good)} {reference}-good replies"
+        )
     low = Floors(min_labelled, min_kappa, min_kappa_low).readings(agr)[2:]
     if low and not low[0].met:
-        return out(False, f"kappa {shown} under {min_kappa_low} (low): failed {ff}/{len(good)} human-good replies")
+        return out(
+            False, f"kappa {shown} under {min_kappa_low} (low): failed {ff}/{len(good)} {reference}-good replies"
+        )
     return out(True, f"kappa {shown} over {agr.n}" + ("; seeded-bad all caught" if replay is not None else ""))
 
 
@@ -637,6 +669,7 @@ __all__ = [
     "Pairs",
     "Reading",
     "ReplayScore",
+    "Standing",
     "Trust",
     "cohen_kappa",
     "evidence",
