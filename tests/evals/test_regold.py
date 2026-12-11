@@ -14,7 +14,8 @@ from llm_ports.evals import regold
 from llm_ports.evals.regold import Instrument, Replay
 
 NOW = dt.datetime(2026, 12, 9, 15, 0, tzinfo=dt.UTC)  # a Wednesday
-WINDOW = dt.datetime(2026, 12, 5, 8, 0, tzinfo=dt.UTC)  # Saturday 03:00 New York
+EST = dt.timezone(dt.timedelta(hours=-5))  # a fixed offset: no time zone database on the test host
+WINDOW = dt.datetime(2026, 12, 5, 8, 0, tzinfo=dt.UTC)  # Saturday 03:00 at UTC-5
 CASES: dict[str, dict[str, Any]] = {
     "a": {"case_id": "a", "case_label": "pass", "family": "x"},
     "b": {"case_id": "b", "case_label": "fail", "family": "x"},
@@ -81,7 +82,7 @@ def _replay(*insts: Instrument, **kw: Any) -> Replay:
     return Replay(
         instruments=lambda: insts or (_inst(),),
         cases=lambda: CASES,
-        window=lambda now: regold.window_start(now, tz="America/New_York", weekday=5, hour=3),
+        window=lambda now: regold.window_start(now, tz=EST, weekday=5, hour=3),
         reference="model-reference",
         **kw,
     )
@@ -109,7 +110,7 @@ class TestPure:
         ],
     )
     def test_the_weekly_window_opens_on_its_local_hour(self, now: dt.datetime, start: dt.datetime) -> None:
-        assert regold.window_start(now, tz="America/New_York", weekday=5, hour=3) == start
+        assert regold.window_start(now, tz=EST, weekday=5, hour=3) == start
 
     def test_the_longest_prefix_names_the_instrument(self) -> None:
         reply, claims = _inst(), _inst("claims", "claims/")

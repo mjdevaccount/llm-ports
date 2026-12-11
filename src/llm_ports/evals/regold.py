@@ -25,7 +25,6 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
-from zoneinfo import ZoneInfo
 
 from llm_ports.evals.calibration import MEASURED, score_replay
 
@@ -121,19 +120,20 @@ def instrument_for(key: str, instruments: Sequence[Instrument]) -> tuple[Instrum
     return inst, key[len(inst.prefix) :]
 
 
-def window_start(now: dt.datetime, *, tz: str, weekday: int, hour: int) -> dt.datetime:
+def window_start(now: dt.datetime, *, tz: dt.tzinfo, weekday: int, hour: int) -> dt.datetime:
     """The start of a weekly window: the latest `weekday` at `hour`:00 in `tz`, at or before `now`.
 
     Args:
         now: An aware datetime.
-        tz: IANA zone the window opens in.
+        tz: The zone the window opens in, as the caller's own `tzinfo`: this module looks up no
+            zone by name, so it needs no time zone database.
         weekday: `datetime.weekday()` numbering, Monday 0.
         hour: Local hour the window opens.
 
     Returns:
         The start in UTC.
     """
-    local = now.astimezone(ZoneInfo(tz))
+    local = now.astimezone(tz)
     start = (local - dt.timedelta(days=(local.weekday() - weekday) % 7)).replace(
         hour=hour, minute=0, second=0, microsecond=0
     )
