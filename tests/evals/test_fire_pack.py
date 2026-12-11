@@ -16,6 +16,7 @@ import pytest
 from llm_ports import prompts
 from llm_ports.call.graders import GRADERS, CallScore, echo
 from llm_ports.evals import golden
+from llm_ports.ports import Generated
 from llm_ports.testing import StubGenerator
 from tests.conftest import Role
 
@@ -106,6 +107,52 @@ class TestCouldNotRun:
         resolved = golden.resolve_pack(_pack(tmp_path, None))
         run = await _run(resolved, [])
         assert "'golden.json'" in run.reason and str(resolved.golden) in run.reason
+
+
+class TestNeverAnswered:
+    """A run the model never answered is not a verdict on the prompt."""
+
+    @staticmethod
+    async def _fire(tmp_path: Path, outcomes: dict[str, str], events: Events) -> golden.GoldenRun:
+        pack = _pack(tmp_path, json.dumps(ITEMS))
+
+        async def generate(role: Any, *, prompt: str, **kw: Any) -> Generated[Any]:
+            item = "g-1" if "clerk" in prompt else "g-2"
+            outcome = outcomes[item]
+            if outcome == "ok":
+                return Generated(value=REPLY, outcome="ok")
+            return Generated(value=None, outcome=outcome, reason=f"{outcome} for {item}")  # type: ignore[arg-type]
+
+        return await golden.fire_pack(
+            golden.resolve_pack(pack),
+            role=ROLE,
+            generator_for=lambda: (StubGenerator(REPLY), []),
+            generate=generate,
+            on_event=lambda lv, ev, f: events.append((lv, ev, f)),
+        )
+
+    @pytest.mark.parametrize("outcome", sorted(golden.UNANSWERED))
+    async def test_one_unanswered_item_makes_the_run_could_not_run(self, tmp_path: Path, outcome: str) -> None:
+        events: Events = []
+        run = await self._fire(tmp_path, {"g-1": "ok", "g-2": outcome}, events)
+        assert run.status == "could_not_run" and run.board is None and run.rows == []
+        assert run.reason == f"the model never answered 1/2 item(s) ({outcome}: {outcome} for g-2)"
+        assert set(run.outs) == {"g-1", "g-2"}  # the evidence is kept
+        assert events[-1][:2] == (logging.WARNING, "golden_run") and events[-1][2]["status"] == "could_not_run"
+
+    @pytest.mark.parametrize("outcome", ["invalid", "truncated", "refused", "request_fault"])
+    async def test_an_answer_however_bad_is_graded(self, tmp_path: Path, outcome: str) -> None:
+        run = await self._fire(tmp_path, {"g-1": "ok", "g-2": outcome}, [])
+        assert run.status == "ran" and run.board is not None and run.board["rows_failed"] >= 1
+
+    def test_unanswered_reads_the_outcome_and_keeps_order(self) -> None:
+        outs = {
+            "a": {"id": "a", "outcome": "unavailable"},
+            "b": {"id": "b", "outcome": "invalid"},
+            "c": {"id": "c", "outcome": "gated"},
+            "d": {"id": "d"},
+        }
+        assert [o["id"] for o in golden.unanswered(outs)] == ["a", "c"]
 
 
 class TestRan:
