@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.19.0] - 2026-12-11
+
 ### Added
 
 - `call.batch`: `run` runs one call over many items, a few at once, and returns a `Batch` of
