@@ -66,8 +66,8 @@ class TestPrompt:
         assert obs.current_prompt() is None
 
     def test_a_version_is_optional(self) -> None:
-        with obs.llm_prompt("narrator"):
-            assert obs.current_prompt() == ("narrator", None)
+        with obs.llm_prompt("summary"):
+            assert obs.current_prompt() == ("summary", None)
 
 
 class TestCallerHint:
