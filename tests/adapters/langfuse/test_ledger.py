@@ -261,6 +261,102 @@ async def test_gap_fill_counts_against_the_cap() -> None:
     assert await ledger(served(hourly=gaps), row_limit=5).by_name() is None
 
 
+def _hours(req: httpx.Request) -> float:
+    q = _q(req)
+    span = datetime.fromisoformat(q["toTimestamp"]) - datetime.fromisoformat(q["fromTimestamp"])
+    return span.total_seconds() / 3600
+
+
+def _hourly_only(handler: Handler, seen: list[httpx.Request]) -> Handler:
+    """`handler` for the hour-bucketed query (recorded in `seen`); `served()` for the other two."""
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        q = _q(req)
+        if (q["timeDimension"] or {}).get("granularity") != "hour":
+            return served()(req)
+        seen.append(req)
+        return handler(req)
+
+    return handle
+
+
+async def test_a_full_bucketed_page_is_read_as_two_halves_cut_on_a_bucket() -> None:
+    seen: list[httpx.Request] = []
+    events: list[tuple[int, str, Mapping[str, Any]]] = []
+
+    def halves(req: httpx.Request) -> httpx.Response:
+        if _hours(req) > 12:
+            return httpx.Response(200, json={"data": [dict(HOURLY[3]) for _ in range(5)]})  # full, all gap-fill
+        day = _q(req)["fromTimestamp"][:10]
+        return httpx.Response(200, json={"data": [{**HOURLY[0], "time_dimension": f"{day} 09:00:00"}]})
+
+    got = await ledger(_hourly_only(halves, seen), events=events, row_limit=5).by_name(hours=24)
+    assert [(_q(r)["fromTimestamp"], _q(r)["toTimestamp"]) for r in seen] == [
+        ("2026-03-03T12:00:00+00:00", "2026-03-04T12:00:00+00:00"),
+        ("2026-03-03T12:00:00+00:00", "2026-03-03T23:59:59.999000+00:00"),  # bounds are inclusive
+        ("2026-03-04T00:00:00+00:00", "2026-03-04T12:00:00+00:00"),
+    ]
+    assert got is not None and [(u.name, u.n, u.last_ts) for u in got] == [
+        ("summarize", 8, datetime(2026, 3, 4, 9, tzinfo=UTC))
+    ], "each half's bucket is counted once"
+    assert events == [], "a page the halves could hold is a read, not a truncation"
+
+
+async def test_a_page_still_full_after_the_last_halving_is_refused_once() -> None:
+    seen: list[httpx.Request] = []
+    events: list[tuple[int, str, Mapping[str, Any]]] = []
+    full = httpx.Response(200, json={"data": [dict(HOURLY[0]) for _ in range(5)]})
+    led = ledger(_hourly_only(lambda _req: full, seen), events=events, row_limit=5)
+    assert await led.by_name(hours=24 * 30) is None
+    assert len(seen) == lg.MAX_SPLITS + 1, "the older half is refused first; the newer is never asked"
+    assert events == [(logging.WARNING, lg.USAGE_TRUNCATED, {"endpoint": lg.ENDPOINT, "rows": 5, "cap": 5})]
+
+
+async def test_a_half_that_cannot_be_read_makes_the_whole_window_unreadable() -> None:
+    seen: list[httpx.Request] = []
+
+    def newer_half_down(req: httpx.Request) -> httpx.Response:
+        if _hours(req) > 12:
+            return httpx.Response(200, json={"data": [dict(HOURLY[0]) for _ in range(5)]})
+        if _q(req)["fromTimestamp"].startswith("2026-03-04"):
+            return httpx.Response(503, json={"message": "down"})
+        return httpx.Response(200, json={"data": [HOURLY[0]]})
+
+    assert await ledger(_hourly_only(newer_half_down, seen), row_limit=5).by_name(hours=24) is None
+    assert len(seen) == 3
+
+
+async def test_a_full_page_with_no_time_bucket_is_still_refused() -> None:
+    def errors_full(req: httpx.Request) -> httpx.Response:
+        if len(_q(req)["filters"]) > 1:
+            return httpx.Response(200, json={"data": [dict(ERRORS[0]) for _ in range(5)]})
+        return served()(req)
+
+    events: list[tuple[int, str, Mapping[str, Any]]] = []
+    assert await ledger(errors_full, events=events, row_limit=5).by_name() is None
+    assert [e[1] for e in events] == [lg.USAGE_TRUNCATED]
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "granularity", "cut"),
+    [
+        ((4, 9, 20), (4, 12, 50), "hour", (4, 11, 0)),  # the boundary at or before the middle
+        ((4, 9, 20), (4, 9, 50), "hour", None),  # one bucket holds no boundary
+        ((4, 9, 0), (4, 10, 59), "hour", (4, 10, 0)),  # none at or before the middle: the next one
+        ((4, 9, 0), (4, 11, 0), "hour", (4, 10, 0)),
+        ((1, 6, 0), (4, 6, 0), "day", (2, 0, 0)),
+        ((4, 9, 0, 10), (4, 9, 3, 10), "minute", (4, 9, 1)),
+    ],
+)
+def test_the_cut_is_a_bucket_boundary_inside_the_window(
+    start: tuple[int, ...], end: tuple[int, ...], granularity: str, cut: tuple[int, ...] | None
+) -> None:
+    def at(t: tuple[int, ...]) -> datetime:
+        return datetime(2026, 3, *t, tzinfo=UTC)
+
+    assert lg._cut((at(start), at(end)), granularity) == (at(cut) if cut else None)
+
+
 async def test_an_empty_window_is_read_as_empty_not_unreadable() -> None:
     led = ledger(served(hourly=[], daily=[], priced=[]))
     assert await led.by_name() == []
