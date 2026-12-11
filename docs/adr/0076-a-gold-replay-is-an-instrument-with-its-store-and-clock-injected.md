@@ -58,7 +58,9 @@ wanted a replay would have had to write them again and would likely get the edge
 7. **`score_if_complete` never raises.** The case row is already kept when it runs, so a failed
    score is logged at WARNING on `llm_ports.evals.regold` and returned as not landed. `measure`
    is the retry.
-8. `window_start(now, tz=, weekday=, hour=)` is the weekly window most replays want. A consumer
+8. `window_start(now, tz=, weekday=, hour=)` is the weekly window most replays want. `tz` is the
+   caller's `tzinfo`, never a zone name: a name needs a time zone database the host may not have
+   (Windows has none without the `tzdata` package). A consumer
    with another cadence passes another function.
 
 ## Consequences
