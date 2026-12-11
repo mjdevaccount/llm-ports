@@ -139,7 +139,8 @@ class TestLocalLimiter:
         gate.set()
         await asyncio.sleep(0)  # the holder released: the slot is now `first`'s, which has not run yet
         first.cancel()
-        await asyncio.gather(h, first, second, return_exceptions=True)
+        async with asyncio.timeout(2.0):  # a slot lost here would leave `second` waiting for ever
+            await asyncio.gather(h, first, second, return_exceptions=True)
         assert first.cancelled() and ran == ["second"]
         assert lim.free("g") == 1
 
@@ -289,7 +290,7 @@ class TestSharedLimiter:
             def slot(self, group: str) -> Any:
                 return LocalLimiter({}).slot(group)
 
-        with pytest.raises(TypeError):
+        with pytest.raises(AssertionError, match="takes_priority"):
             await check_limiter(Old)
 
     async def test_two_limiters_on_one_store_share_the_slot(self) -> None:

@@ -232,9 +232,14 @@ async def check_limiter(make: Callable[[], Limiter]) -> tuple[str, ...]:
     is_instance("is_limiter", lim, Limiter)
     group = f"conformance-{tag()}"
     for priority in PRIORITIES:  # a slot not released would block the next take on a one-slot group
-        async with lim.slot(group, priority) as waited:
+        try:
+            taking = lim.slot(group, priority)
+        except TypeError as exc:  # a limiter written before a call stated its priority
+            expect("takes_priority", False, f"slot(group, priority) is not accepted: {exc}")
+            raise
+        async with taking as waited:
             expect("wait_is_seconds", isinstance(waited, float | int) and waited >= 0, f"waited {waited!r}")
-    return ("is_limiter", "wait_is_seconds")
+    return ("is_limiter", "takes_priority", "wait_is_seconds")
 
 
 async def check_slot_store(make: Callable[[], SlotStore]) -> tuple[str, ...]:

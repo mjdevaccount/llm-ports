@@ -34,16 +34,20 @@ that queue at all.
   (`ports.PRIORITIES`, `priority_rank`). `GenRequest.priority` and `ChatRequest.priority` carry
   it; `standard` is the default.
 - **A tier names it** (`[tiers.<name>] priority = "interactive"`), and a `Role` can override its
-  tier (`Role(priority=...)`). A table that names none keeps its fingerprint.
+  tier (`Role(priority=...)`). A table that names none keeps its fingerprint. A call that falls
+  back to another tier keeps the priority it started with.
 - **`Limiter.slot(group, priority="standard")`.** Among calls waiting for one group, a better
   class is served first, and one class in arrival order. `LocalLimiter` does this in a process.
 - **`SlotStore`** is a new port: where processes count the slots of a group. An entry is a
   holder, waiting or holding, with a lease on the store's own clock. `claim` is atomic per group;
-  a lapsed entry counts as absent.
+  a lapsed entry counts as absent. A waiter takes a slot when the slots held plus the waiters
+  ahead of it number fewer than the group's size, so two free slots serve two waiters in
+  whichever order they ask.
 - **`SharedLimiter(store, slots)`** is the `Limiter` over a `SlotStore`. A call joins the queue,
-  polls until it is at the head with a slot free, renews its lease while it holds the slot, and
-  releases on exit.
-- **A store that raises does not block a call.** The call runs without a shared slot, the event
+  polls until it is its turn, renews its lease while it holds the slot, and releases on exit.
+- **A store that fails does not block a call.** A store call that raises, or does not answer
+  within `store_timeout_s` (5 s, and never more than a third of the lease), counts as failed.
+  The call runs without a shared slot, its place in the queue is dropped, the event
   `slot_store_failed` is emitted, and `stats()` counts it. What caps the backend then is what
   capped it before.
 - **The library ships no store for a real database.** `testing.MemorySlotStore` is the reference,
@@ -59,6 +63,11 @@ that queue at all.
 - A waiting call costs one store round trip per poll (0.25 s at first, 2 s at most). A held slot
   costs one every third of its lease.
 - A process that dies holds its slot until its lease lapses (30 s by default).
+- A call cancelled while its `claim` is in flight can leave a held entry nobody renews, when the
+  store commits the claim after the release that follows the cancel. The lease ends it.
+- Embedding and rerank adapters take no limiter yet, so their calls are outside the count.
+- `check_slot_store` runs one caller at a time. It does not prove that two claims racing for the
+  last slot never both win; a store's author proves that against the store.
 - `slot_lost` is emitted when a renewal finds the lease gone. The call is not cancelled: the
   server is already computing it.
 - With a shared count in front, a gateway's 429 becomes rare, and a long 429 retry ladder can be

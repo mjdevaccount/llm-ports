@@ -18,12 +18,15 @@ All notable changes to this project are documented here. The format is based on
   (`Role(priority=)`). `LocalLimiter` serves a better class first. (ADR-0088)
 - `call.resilience.SharedLimiter` and the `SlotStore` port: one slot count per group across
   every process on the store, held under a lease. `testing.MemorySlotStore` is the reference
-  store and `conformance.check_slot_store` its contract. (ADR-0088)
+  store and `conformance.check_slot_store` its contract. A store that raises or does not answer
+  within `store_timeout_s` never holds a call: it runs without a shared slot and
+  `slot_store_failed` says so. (ADR-0088)
 
 ### Changed
 
 - `Limiter.slot` takes a second parameter, `priority`. A `Limiter` written against the old
-  signature must add it; adapters now pass it on every call. (ADR-0088)
+  signature must add it; adapters now pass it on every call, and `conformance.check_limiter`
+  takes a slot under every class. (ADR-0088)
 
 ## [2.18.0] - 2026-12-11
 
