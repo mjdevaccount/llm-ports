@@ -22,10 +22,12 @@ Invariants:
       count too.
     - A tool that failed, an output the budget cut, and a run that hit `max_steps` each emit an
       event (`llm_tool_failed`, `llm_tool_truncated`, `llm_max_steps`) besides the trace.
+    - A run that hit `max_steps` ends its observation at WARNING and emits no `llm_call_failed`:
+      the cap is the caller's own bound and the tool work is returned (ADR-0070).
     - No fallback chain: a conversation runs on the role's own tier.
     - `Role.gates` do not apply: the role's graders score the turn and never refuse it (ADR-0028).
 
-Rationale: ADR-0001, ADR-0023, ADR-0024.
+Rationale: ADR-0001, ADR-0023, ADR-0024, ADR-0070.
 """
 
 from __future__ import annotations
@@ -198,8 +200,13 @@ def _tool_events(role: Role, res: Generated[Any], done: Sequence[ToolCallFinishe
             _event(h, logging.WARNING, "llm_tool_failed", role=role.name, tool=t.name, detail=t.output.content[:200])
         if t.truncated:
             _event(h, logging.INFO, "llm_tool_truncated", role=role.name, tool=t.name)
-    if res.failure is not None and res.failure.provider_code == "max_steps":
+    if _step_capped(res):
         _event(h, logging.WARNING, "llm_max_steps", role=role.name, steps=res.steps)
+
+
+def _step_capped(res: Generated[Any]) -> bool:
+    """Whether the call stopped at `max_steps` with a tool call still pending."""
+    return res.failure is not None and res.failure.provider_code == "max_steps"
 
 
 def _merged(res: Generated[Any], pre: Preflight, warns: tuple[CallWarning, ...]) -> Generated[Any]:
@@ -315,7 +322,12 @@ async def stream[T](
                 # graded, never gated: a tool loop and a token stream have no single reply to refuse
                 graded = _graded_input(system, prompt)
                 res = _settled(role, graded, res, obs, h, {"steps": res.steps, **_tool_meta(done)}, gate=False)
-                _raise_unless_ok(res)
+                if _step_capped(res):
+                    # the caller's own bound, with the tool work kept: a warning, never an error
+                    if isinstance(obs, PortObservation):
+                        obs.warn(f"{res.outcome}: {res.reason}")
+                else:
+                    _raise_unless_ok(res)
         except _NotOk:
             _call_failed(h, role, res)
         if res is None:  # reachable only when a trace hook swallowed an exception

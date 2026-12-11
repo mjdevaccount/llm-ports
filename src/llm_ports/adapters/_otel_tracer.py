@@ -224,6 +224,8 @@ class OtelGeneration:
 
 
 def _error_type(level: str | None, failure: Failure | None) -> str | None:
+    if level == "WARNING":
+        return None  # stopped at the caller's own bound: the span is not an error
     if failure is not None:
         return failure.kind
     if level == "CANCELLED":

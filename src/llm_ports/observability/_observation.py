@@ -2,7 +2,8 @@
 
 `observe` opens one generation, yields a `PortObservation` that holds the last `update` (and, on
 the package's own call path, the call's result), and ends the generation exactly once on EVERY
-exit: a clean exit ends it with what was held; an exception at `level="ERROR"`; a cancellation or
+exit: a clean exit ends it with what was held (at `level="WARNING"` after `PortObservation.warn`: the
+call stopped at a bound its caller declared); an exception at `level="ERROR"`; a cancellation or
 an interrupt (`asyncio.CancelledError`, `KeyboardInterrupt`: a `BaseException`) at
 `level="CANCELLED"`, with the latency and whatever was held so far. The exception then propagates.
 `call.tracer_trace` is built on it, so a consumer that wraps its own model call shares one
@@ -101,6 +102,7 @@ class PortObservation:
         self._meta: Mapping[str, Any] | None = None
         self._result: Generated[Any] | None = None
         self._ended = False
+        self._warned: str | None = None
 
     def update(
         self,
@@ -181,8 +183,22 @@ class PortObservation:
         """Record one tool execution under this generation (`record_tool`). Never raises."""
         record_tool(self._gen, name=name, call_id=call_id, duration_s=duration_s, is_error=is_error)
 
+    def warn(self, status: str) -> None:
+        """Mark the call as ended at a bound its caller declared; the clean exit then ends at WARNING.
+
+        The call returned what it had, so it is not an error; the sink still shows why it stopped.
+        A later `fail` or `cancel` wins: the mark only changes the clean exit.
+
+        Args:
+            status: The line the generation ends with (the outcome and its reason).
+        """
+        self._warned = status[:STATUS_MAX]
+
     def flush(self) -> None:
-        """End the generation with what was held (the clean exit)."""
+        """End the generation with what was held: at WARNING after `warn`, else the clean exit."""
+        if self._warned is not None:
+            self._end(metadata=self._meta, level="WARNING", status=self._warned)
+            return
         self._end(metadata=self._meta, level="DEFAULT", status=None)
 
     def fail(self, exc: BaseException, metadata: Mapping[str, Any] | None = None) -> None:
