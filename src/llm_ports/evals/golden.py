@@ -51,6 +51,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
+from llm_ports.call import batch
 from llm_ports.call import generate as call_generate
 from llm_ports.call.graders import GRADERS, TEXT_ONLY_GRADERS, CallGrader, board_graders
 from llm_ports.call.roles import Role
@@ -131,25 +132,61 @@ async def fire(
     parallel: int = PARALLEL,
     on_event: EventHook | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Fire every item, at most `parallel` at a time; return each result (`fire_one`) by item id."""
+    """Fire the items, at most `parallel` at a time; return a result (`fire_one`) for every item id.
+
+    The run goes through `call.batch.run`: the first result the model never answered
+    (`UNANSWERED`) stops it, so a model server that is down costs the calls already sent and not
+    one per item. An item the run never sent still has a result (`NOT_SENT`): `verdict` is `error`,
+    `outcome` is `not_run`, and `reason` names what stopped the run.
+    """
     gate = asyncio.Semaphore(parallel)
-    outs = await asyncio.gather(
-        *[
-            fire_one(
-                it,
-                role=role,
-                pack=pack,
-                source=source,
-                output=output,
-                generator_for=generator_for,
-                gate=gate,
-                generate=generate,
-                on_event=on_event,
-            )
-            for it in items
-        ]
-    )
-    return {o["id"]: o for o in outs}
+
+    async def one(it: Mapping[str, Any]) -> dict[str, Any]:
+        return await fire_one(
+            it,
+            role=role,
+            pack=pack,
+            source=source,
+            output=output,
+            generator_for=generator_for,
+            gate=gate,
+            generate=generate,
+            on_event=on_event,
+        )
+
+    got = await batch.run(one, items, concurrency=parallel, judge=_fate, tokens=lambda _o: (None, None))
+    outs = {ran.result["id"]: ran.result for ran in (*got.done, *got.failed)}
+    outs |= {d.result["id"]: d.result for d in got.deferred if d.result is not None}
+    why = next((f"{o['outcome']}: {o['reason']}" for o in outs.values() if _fate(o) == "outage"), got.stopped)
+    for d in got.deferred:
+        if d.result is None:
+            outs[d.item["id"]] = _not_sent(d.item, f"{NOT_SENT}: {why}")
+    return {it["id"]: outs[it["id"]] for it in items}
+
+
+#: The start of `reason` on the result of an item the run stopped before sending.
+NOT_SENT = "not sent, the run stopped"
+
+
+def _fate(out: Mapping[str, Any]) -> batch.Fate:
+    """Return `outage` for a result the model never answered; else `done`, since a bad reply is graded."""
+    return "outage" if out.get("outcome") in UNANSWERED else "done"
+
+
+def _not_sent(item: Mapping[str, Any], reason: str) -> dict[str, Any]:
+    """Return the `fire_one` result of an item that was never fired."""
+    return {
+        "id": item["id"],
+        "verdict": "error",
+        "attempts": [],
+        "value": None,
+        "prompt": None,
+        "system": "",
+        "reason": reason,
+        "outcome": "not_run",
+        "retries": 0,
+        "scores": [],
+    }
 
 
 def rows_of(items: Sequence[Mapping[str, Any]], outs: Mapping[str, Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -407,7 +444,9 @@ async def fire_pack(
     )
     if dead := unanswered(outs):
         first = f"{dead[0].get('outcome')}: {dead[0].get('reason')}"
+        unsent = sum(o.get("outcome") == "not_run" for o in outs.values())
         why = f"the model never answered {len(dead)}/{len(outs)} item(s) ({first})"
+        why += f"; {unsent} not sent" if unsent else ""
         return could_not_run(why[:_REASON_CAP], outs)
     board_role = replace(role, graders=tuple(resolved.graders))
     board, rows = grade(items, outs, board_role, evaluator or GauntletEvaluator(), table=resolved.graders)
@@ -462,6 +501,7 @@ def holdout(
 
 __all__ = [
     "HOLDOUT_SHARE",
+    "NOT_SENT",
     "PARALLEL",
     "UNANSWERED",
     "Generate",

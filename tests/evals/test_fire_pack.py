@@ -140,6 +140,12 @@ class TestNeverAnswered:
         assert set(run.outs) == {"g-1", "g-2"}  # the evidence is kept
         assert events[-1][:2] == (logging.WARNING, "golden_run") and events[-1][2]["status"] == "could_not_run"
 
+    async def test_the_reason_counts_the_items_the_stopped_run_never_sent(self, tmp_path: Path) -> None:
+        run = await self._fire(tmp_path, {"g-1": "unavailable", "g-2": "ok"}, [])
+        assert run.status == "could_not_run"
+        assert run.reason == "the model never answered 1/2 item(s) (unavailable: unavailable for g-1); 1 not sent"
+        assert run.outs["g-2"]["outcome"] == "not_run" and run.outs["g-2"]["reason"].startswith(golden.NOT_SENT)
+
     @pytest.mark.parametrize("outcome", ["invalid", "truncated", "refused", "request_fault"])
     async def test_an_answer_however_bad_is_graded(self, tmp_path: Path, outcome: str) -> None:
         run = await self._fire(tmp_path, {"g-1": "ok", "g-2": outcome}, [])
