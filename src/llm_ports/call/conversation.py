@@ -119,7 +119,7 @@ class Attempted:
     duration_s: float
 
 
-class _NoFinished(RuntimeError):
+class NoFinished(RuntimeError):
     """The attempt's stream ended without its one `Finished`."""
 
 
@@ -216,7 +216,7 @@ async def _turn(
                 yield ev
         res = seen.result
         if res is None:
-            raise _NoFinished("the attempt's stream ended without a Finished event")
+            raise NoFinished("the attempt's stream ended without a Finished event")
         failed = res.outcome != "ok" and not seen.anything
         recovering = failed and resume is not None and lost is not None and lost(res)
         if on_attempt is not None:
@@ -257,6 +257,7 @@ __all__ = [
     "Attempt",
     "Attempted",
     "LostSession",
+    "NoFinished",
     "TurnDone",
     "TurnEvent",
     "TurnFailed",

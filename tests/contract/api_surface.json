@@ -507,6 +507,7 @@
   "Attempt",
   "Attempted",
   "LostSession",
+  "NoFinished",
   "TurnDone",
   "TurnEvent",
   "TurnFailed",

@@ -17,7 +17,7 @@ Rationale: ADR-0090.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from typing import Any, Protocol, runtime_checkable
 
 
@@ -78,11 +78,6 @@ class Assistants[A: Assistant](Mapping[str, A]):
     def pick(self, key: str | None) -> A | None:
         """Return the assistant `key` names, the default for None or an empty id, None for an unknown one."""
         return self._items.get(key or self._default)
-
-    def able(self, can: Callable[[A], bool], *, prefer: A | None = None) -> A | None:
-        """Return the first assistant that `can`, trying `prefer` first; None when none does."""
-        candidates = ([] if prefer is None else [prefer]) + list(self._items.values())
-        return next((a for a in candidates if can(a)), None)
 
     async def health(self, *, timeout_s: float = 10.0) -> tuple[Mapping[str, Any], ...]:
         """Ask every assistant to describe itself, at the same time. Never raises.
