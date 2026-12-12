@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.23.0] - 2026-12-12
+
 ### Added
 
 - `call.roster`: `ToolSpec` declares a plain coroutine function as a tool, and `Roster` serves a list
