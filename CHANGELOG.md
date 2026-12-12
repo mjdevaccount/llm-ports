@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.21.0] - 2026-12-12
+
 ### Added
 
 - `PydanticEvalsJudge(limiter=)`: the judge takes a slot like the generator, the embedder and the

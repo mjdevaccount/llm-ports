@@ -19,7 +19,7 @@ from llm_ports.adapters.langfuse import client as lc
 Events = list[tuple[int, str, Mapping[str, Any]]]
 
 
-class _Spy:
+class _Recorder:
     seen: dict[str, Any]
 
     def __init__(self, **kw: Any) -> None:
@@ -27,7 +27,7 @@ class _Spy:
 
 
 def _build(monkeypatch: pytest.MonkeyPatch, ver: tuple[int, int] | None, events: Events, **kw: Any) -> Any:
-    monkeypatch.setattr(lc, "Langfuse", _Spy)
+    monkeypatch.setattr(lc, "Langfuse", _Recorder)
     return lc.client(
         "pk",
         SecretStr("sk-secret"),
@@ -59,7 +59,7 @@ def test_the_server_version_decides_whether_a_client_is_built(
 
 def test_the_client_owns_a_private_provider_and_exports_only_its_own_spans(monkeypatch: pytest.MonkeyPatch) -> None:
     _build(monkeypatch, (4, 63), [])
-    seen = _Spy.seen
+    seen = _Recorder.seen
     assert isinstance(seen["tracer_provider"], TracerProvider)
     assert seen["tracer_provider"] is not otel_trace.get_tracer_provider()
     assert seen["should_export_span"] is lc.is_langfuse_span
@@ -68,9 +68,9 @@ def test_the_client_owns_a_private_provider_and_exports_only_its_own_spans(monke
 
 def test_two_builds_get_two_private_providers(monkeypatch: pytest.MonkeyPatch) -> None:
     _build(monkeypatch, (4, 63), [])
-    first = _Spy.seen["tracer_provider"]
+    first = _Recorder.seen["tracer_provider"]
     _build(monkeypatch, (4, 63), [])
-    assert _Spy.seen["tracer_provider"] is not first
+    assert _Recorder.seen["tracer_provider"] is not first
 
 
 @pytest.mark.parametrize("key", ["tracer_provider", "should_export_span"])
@@ -81,7 +81,7 @@ def test_the_guards_cannot_be_overridden(monkeypatch: pytest.MonkeyPatch, key: s
 
 def test_other_options_pass_through(monkeypatch: pytest.MonkeyPatch) -> None:
     _build(monkeypatch, (4, 63), [], flush_at=7)
-    assert _Spy.seen["flush_at"] == 7
+    assert _Recorder.seen["flush_at"] == 7
 
 
 def test_the_mask_is_carried_and_a_raising_mask_passes_the_data_and_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -93,7 +93,7 @@ def test_the_mask_is_carried_and_a_raising_mask_passes_the_data_and_says_so(monk
         return "[cut]"
 
     _build(monkeypatch, (4, 63), events, mask=cut)
-    mask = _Spy.seen["mask"]
+    mask = _Recorder.seen["mask"]
     assert mask(data="password: x") == "[cut]"
     assert mask(data="boom") == "boom"
     assert [(e[0], e[1], dict(e[2])) for e in events] == [(logging.ERROR, lc.MASK_FAILED, {"error": "ValueError"})]

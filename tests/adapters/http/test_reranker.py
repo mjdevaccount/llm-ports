@@ -267,14 +267,14 @@ async def test_a_call_takes_one_slot_under_the_reranker_s_class() -> None:
     asked: list[tuple[str, str]] = []
     inner = LocalLimiter({"rr-model": 1, "pool": 1})
 
-    class Spy:
+    class Recorder:
         def slot(self, group: str, priority: str = "standard"):
             asked.append((group, priority))
             return inner.slot(group, priority)
 
-    rr = HttpReranker(URL, "rr-model", transport=_server(_ONE), limiter=Spy(), priority="interactive")
+    rr = HttpReranker(URL, "rr-model", transport=_server(_ONE), limiter=Recorder(), priority="interactive")
     assert (await rr.rerank("q", ["alpha"])).ok
-    pooled = HttpReranker(URL, "rr-model", transport=_server(_ONE), limiter=Spy(), group="pool")
+    pooled = HttpReranker(URL, "rr-model", transport=_server(_ONE), limiter=Recorder(), group="pool")
     assert (await pooled.rerank("q", ["alpha"])).ok
     assert (await pooled.rerank("q", [])).ok  # nothing to send takes no slot
     assert asked == [("rr-model", "interactive"), ("pool", "standard")]

@@ -263,7 +263,7 @@ async def test_6_cancel_during_backoff_propagates_and_frees_the_slot(monkeypatch
 # -- 7: the in-process limiter -------------------------------------------------------------------
 
 
-class _Spy:
+class _Recorder:
     """A limiter that records what each call asked it for."""
 
     def __init__(self) -> None:
@@ -276,11 +276,11 @@ class _Spy:
 
 
 async def test_7_the_request_s_priority_reaches_the_limiter() -> None:
-    spy = _Spy()
-    gen = _gen(Wire(_ok(), _ok()), limiter=spy)
+    recorder = _Recorder()
+    gen = _gen(Wire(_ok(), _ok()), limiter=recorder)
     assert (await gen.generate(replace(REQ, priority="interactive"), _Note)).outcome == "ok"
     assert (await gen.generate(REQ, _Note)).outcome == "ok"
-    assert spy.asked == [("small-chat", "interactive"), ("small-chat", "standard")]
+    assert recorder.asked == [("small-chat", "interactive"), ("small-chat", "standard")]
 
 
 async def test_7_three_calls_on_one_slot_run_strictly_one_at_a_time() -> None:

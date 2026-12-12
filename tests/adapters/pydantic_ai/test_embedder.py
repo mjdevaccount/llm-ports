@@ -337,19 +337,19 @@ async def test_each_batch_takes_one_slot_under_the_embedder_s_class() -> None:
     asked: list[tuple[str, str]] = []
     inner = LocalLimiter({"embeddings": 1, "embed-pool": 1})
 
-    class Spy:
+    class Recorder:
         def slot(self, group: str, priority: str = "standard") -> Any:
             asked.append((group, priority))
             return inner.slot(group, priority)  # type: ignore[arg-type]
 
     calls: list[dict[str, Any]] = []
-    res = await _embedder(_wire(calls), batch_size=2, limiter=Spy(), priority="background").embed(list("abcde"))
+    res = await _embedder(_wire(calls), batch_size=2, limiter=Recorder(), priority="background").embed(list("abcde"))
     assert res.ok and len(calls) == 3
     assert asked == [("embeddings", "background")] * 3
     assert inner.free("embeddings") == 1
 
     asked.clear()
-    assert (await _embedder(_wire([]), limiter=Spy(), group="embed-pool").embed(["a"])).ok
+    assert (await _embedder(_wire([]), limiter=Recorder(), group="embed-pool").embed(["a"])).ok
     assert asked == [("embed-pool", "standard")]
 
 

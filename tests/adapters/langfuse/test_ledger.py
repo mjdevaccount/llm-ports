@@ -169,11 +169,11 @@ async def test_by_name_folds_the_day_honestly() -> None:
 async def test_the_query_is_the_metrics_v2_shape_over_one_window() -> None:
     seen: list[httpx.Request] = []
 
-    def spy(req: httpx.Request) -> httpx.Response:
+    def recorder(req: httpx.Request) -> httpx.Response:
         seen.append(req)
         return served()(req)
 
-    await ledger(spy).by_name(hours=24)
+    await ledger(recorder).by_name(hours=24)
     assert [r.url.path for r in seen] == ["/api/public/v2/metrics"] * 3
     qs = [_q(r) for r in seen]
     assert {(q["fromTimestamp"], q["toTimestamp"]) for q in qs} == {("2026-03-03T12:00:00+00:00", NOW.isoformat())}
@@ -441,12 +441,12 @@ async def test_a_hook_that_raises_does_not_break_the_read(caplog: pytest.LogCapt
 async def test_the_default_clock_is_utc_now() -> None:
     seen: list[dict[str, Any]] = []
 
-    def spy(req: httpx.Request) -> httpx.Response:
+    def recorder(req: httpx.Request) -> httpx.Response:
         seen.append(_q(req))
         return served()(req)
 
     api = AsyncLangfuseAPI(
-        base_url="http://ledger.test", httpx_client=httpx.AsyncClient(transport=httpx.MockTransport(spy))
+        base_url="http://ledger.test", httpx_client=httpx.AsyncClient(transport=httpx.MockTransport(recorder))
     )
     await LangfuseUsageLedger(api).last_call(hours=1)
     end = datetime.fromisoformat(seen[0]["toTimestamp"])

@@ -213,13 +213,15 @@ class TestGrade:
     async def test_given_facts_are_the_table_the_judge_sees(self) -> None:
         seen: list[Sequence[Fact]] = []
 
-        class Spy(ScriptedJudge):
+        class Recorder(ScriptedJudge):
             async def judge_claim(self, ask: cj.Ask, facts: Sequence[Fact], *, context: str = "") -> cj.ClaimVerdict:
                 seen.append(facts)
                 return await super().judge_claim(ask, facts, context=context)
 
         own = (Fact("R1", "risk: high"),)
-        await cj.grade('{"risk": "high"}', "", judge=Spy(lambda a: {"label": "supported"}), policy=POLICY, facts=own)
+        await cj.grade(
+            '{"risk": "high"}', "", judge=Recorder(lambda a: {"label": "supported"}), policy=POLICY, facts=own
+        )
         assert seen == [own]
 
 
