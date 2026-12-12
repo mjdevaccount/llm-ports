@@ -539,4 +539,15 @@ class AgentSdkChat(Chat):
         return dataclasses.replace(run.generated(None, value), problems=problems)
 
 
-__all__ = ["RESERVED", "AgentSdkChat", "QueryFn"]
+def session_lost(res: Generated[Any]) -> bool:
+    """Whether a call told to `resume` a session failed because the CLI no longer has it. Pure.
+
+    The CLI keeps a session in files beside it; without them it exits 1 before streaming anything,
+    and that exit code is all it says. The same exit can have another cause, so this is a reason to
+    run the turn once more without the session, which is how `call.conversation.converse` reads it.
+    """
+    f = res.failure
+    return f is not None and f.provider_code == "exit_code=1" and not f.in_stream
+
+
+__all__ = ["RESERVED", "AgentSdkChat", "QueryFn", "session_lost"]

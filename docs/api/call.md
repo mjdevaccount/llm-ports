@@ -67,3 +67,21 @@
 ::: llm_ports.call.tools
     options:
       show_root_heading: false
+
+## `llm_ports.call.roster`
+
+::: llm_ports.call.roster
+    options:
+      show_root_heading: false
+
+## `llm_ports.call.conversation`
+
+::: llm_ports.call.conversation
+    options:
+      show_root_heading: false
+
+## `llm_ports.call.assistants`
+
+::: llm_ports.call.assistants
+    options:
+      show_root_heading: false

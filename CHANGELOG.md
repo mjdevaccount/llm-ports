@@ -7,6 +7,20 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `call.roster`: `ToolSpec` declares a plain coroutine function as a tool, and `Roster` serves a list
+  of them as `Tool`s on any runtime, encodes each answer as JSON and reports every call once as a
+  `RosterCall`: one that raised, was cancelled or named no tool included. (ADR-0089)
+- `call.conversation.converse`: one turn of a continued conversation over a backend that keeps its
+  sessions or one that does not. It resends or resumes, runs a lost session once more with the
+  earlier turns when nothing was shown yet, appends the finished exchange to a `SessionHistory`, and
+  always ends in exactly one `TurnDone` or `TurnFailed`. (ADR-0090)
+- `call.assistants.Assistants`: the assistants a process offers, by id, with a declared default and
+  a bounded health read that one broken assistant cannot fail. (ADR-0090)
+- `adapters.claude_agent_sdk.session_lost`: recognises a call that failed because the CLI no longer
+  has the session it was told to resume. (ADR-0090)
+
 ## [2.22.0] - 2026-12-12
 
 ### Added
