@@ -231,13 +231,13 @@ async def test_an_untrusted_output_is_marked_for_the_model_and_bare_in_the_event
     sent: list[str] = []
     base = scripted([Turn.tool("echo", {"q": "a"}), Turn.reply("ok")])
 
-    async def spy(*, prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Any]:
+    async def recorder(*, prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Any]:
         async for msg in base(prompt=prompt, options=options):
             if isinstance(msg, UserMessage):
                 sent.append(msg.content[0].content[0]["text"])  # type: ignore[index,union-attr]  # the script's shape
             yield msg
 
-    events, _ = await _events(AgentSdkChat(server=SERVER, query=spy), _req(tools=(ECHO,)))
+    events, _ = await _events(AgentSdkChat(server=SERVER, query=recorder), _req(tools=(ECHO,)))
     finished = next(e for e in events if isinstance(e, ToolCallFinished))
     assert sent[0].startswith("<tool_output") and not finished.output.content.startswith("<tool_output")
 

@@ -221,7 +221,7 @@ async def test_wrap_decorates_the_wire_model_and_sees_every_attempt(wire) -> Non
 
     seen: list[str] = []
 
-    class _Spy(WrapperModel):
+    class _Recorder(WrapperModel):
         async def request(self, messages, model_settings, model_request_parameters):
             resp = await super().request(messages, model_settings, model_request_parameters)
             seen.append("".join(p.content for p in resp.parts if isinstance(p, TextPart)))
@@ -229,7 +229,7 @@ async def test_wrap_decorates_the_wire_model_and_sees_every_attempt(wire) -> Non
 
     wire["replies"] = [(200, _completion(_j(""))), (200, _completion(_j("second try")))]
     gen = PydanticAIGenerator(
-        model_for=pag.openai_compatible("http://gateway.test/v1", transport=wire["transport"]), wrap=_Spy
+        model_for=pag.openai_compatible("http://gateway.test/v1", transport=wire["transport"]), wrap=_Recorder
     )
     res = await gen.generate(
         REQ, _Note, validate=lambda n: [] if n.headline else ["headline: empty"], retry_message=lambda p: "; ".join(p)

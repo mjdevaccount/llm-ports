@@ -92,11 +92,11 @@ async def test_generate_sends_the_inner_bounds_on_the_calls_own_deadline_and_str
     seen: list[GenRequest] = []
     real = gen.generate
 
-    async def spy(req: GenRequest, *a: Any, **kw: Any) -> Generated[Any]:
+    async def recorder(req: GenRequest, *a: Any, **kw: Any) -> Generated[Any]:
         seen.append(req)
         return await real(req, *a, **kw)
 
-    gen.generate = spy  # type: ignore[method-assign]
+    gen.generate = recorder  # type: ignore[method-assign]
     await call.generate(R("b.gen", tier="bounded"), prompt="p", generator=gen)
     await call.generate(R("b.gen2", tier="plain"), prompt="p", generator=gen)
     bounded, plain = (r.deadline for r in seen)
@@ -112,11 +112,11 @@ async def test_chat_sends_the_inner_bounds_on_the_calls_own_deadline() -> None:
     seen: list[ChatRequest] = []
     real = stub.stream
 
-    def spy(req: ChatRequest, *a: Any, **kw: Any) -> Any:
+    def recorder(req: ChatRequest, *a: Any, **kw: Any) -> Any:
         seen.append(req)
         return real(req, *a, **kw)
 
-    stub.stream = spy  # type: ignore[method-assign]
+    stub.stream = recorder  # type: ignore[method-assign]
     res = await call.chat(R("b.chat", tier="bounded", first_event_timeout_s=1.5), messages=[_user("q")], chat=stub)
     clocks = seen[0].deadline
     assert res.outcome == "ok" and clocks is not None

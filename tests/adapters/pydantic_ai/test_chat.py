@@ -190,13 +190,13 @@ async def test_tool_choice_and_parallel_settings() -> None:
 async def test_the_request_s_priority_reaches_the_limiter() -> None:
     asked: list[tuple[str, str]] = []
 
-    class Spy:
+    class Recorder:
         @asynccontextmanager
         async def slot(self, group: str, priority: str = "standard") -> AsyncIterator[float]:
             asked.append((group, priority))
             yield 0.0
 
-    chat = PydanticAIChat(_turns("one"), policy=NONE, limiter=Spy())
+    chat = PydanticAIChat(_turns("one"), policy=NONE, limiter=Recorder())
     assert (await chat.chat(_req(concurrency_group="g", priority="background"))).value == "one"
     assert asked == [("g", "background")]
 
