@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `PydanticEvalsJudge(limiter=)`: the judge takes a slot like the generator, the embedder and the
+  reranker, in its role's model group and under its role's priority. The wait is inside
+  `deadline_s`; one that does not end raises `SlotWaitExceeded`, which the shared failure table now
+  reads as `rate_limited` / `local_limiter`. Until now a judge was the one call a shared slot count
+  did not see, so a server at its cap refused it while the counted calls took turns. (ADR-0088)
+
 ## [2.20.0] - 2026-12-12
 
 ### Changed
