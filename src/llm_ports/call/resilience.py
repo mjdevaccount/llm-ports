@@ -43,7 +43,7 @@ from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
-from llm_ports.call._shared import SharedLimiter
+from llm_ports.call._shared import SharedLimiter, group_slots
 from llm_ports.ports import (
     RETRYABLE,
     Deadline,
@@ -223,12 +223,7 @@ class LocalLimiter:
         A model's group is its `group`, else its key; a group's count is the smallest any of its
         models states. A model that states no slots adds nothing.
         """
-        out: dict[str, int] = {}
-        for key, (group, n) in slots.items():
-            if n is not None:
-                g = group or key
-                out[g] = min(out.get(g, n), n)
-        return cls(out, max_wait_s=max_wait_s)
+        return cls(group_slots(slots), max_wait_s=max_wait_s)
 
 
 @dataclass(slots=True)
@@ -303,4 +298,5 @@ __all__ = [
     "SharedLimiter",
     "SlotWaitExceeded",
     "WirePolicy",
+    "group_slots",
 ]

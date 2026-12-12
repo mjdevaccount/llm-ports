@@ -7,6 +7,22 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `call.resilience.group_slots`: per-model facts as limiter groups and their counts, the rule
+  `LocalLimiter.for_models` already used, in the shape `SharedLimiter(slots=)` takes. (ADR-0088)
+- `conformance.check_slot_store(lapse_s=)`: the short lease its lapse check claims with, for a store
+  that cannot keep 0.05 s.
+
+### Changed
+
+- `PydanticAIChat(limiter=)` holds a slot per model request instead of one for the whole call: taken
+  before the request, kept across its re-sends and until its stream closes, given back before the
+  tools run. `stamp["limiter_wait_s"]` is the sum of the waits. A wait past the limiter's bound on a
+  later step still ends the call `rate_limited` / `local_limiter`, now with the steps it produced.
+  Until now one slow tool held its group's slot, and a tool calling its own group at one slot
+  waited for its caller until the deadline. (ADR-0088)
+
 ## [2.21.0] - 2026-12-12
 
 ### Added

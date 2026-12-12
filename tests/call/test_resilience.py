@@ -58,9 +58,11 @@ def test_policy_refuses_bounds_that_cannot_hold(kw: dict[str, float]) -> None:
 
 
 def test_a_limiter_from_model_facts_takes_the_smallest_count_per_group() -> None:
-    from llm_ports.call.resilience import LocalLimiter
+    from llm_ports.call.resilience import LocalLimiter, group_slots
 
-    lim = LocalLimiter.for_models({"chat": ("gpu", 2), "web": ("gpu", 1), "solo": (None, 3), "free": ("gpu", None)})
+    facts = {"chat": ("gpu", 2), "web": ("gpu", 1), "solo": (None, 3), "free": ("gpu", None)}
+    assert group_slots(facts) == {"gpu": 1, "solo": 3}, "the counts a SharedLimiter takes"
+    lim = LocalLimiter.for_models(facts)
     assert (lim.size("gpu"), lim.size("solo"), lim.size("cloud")) == (1, 3, None)
 
 

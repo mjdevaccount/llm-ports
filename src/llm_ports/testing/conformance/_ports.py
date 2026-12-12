@@ -242,16 +242,21 @@ async def check_limiter(make: Callable[[], Limiter]) -> tuple[str, ...]:
     return ("is_limiter", "takes_priority", "wait_is_seconds")
 
 
-async def check_slot_store(make: Callable[[], SlotStore]) -> tuple[str, ...]:
+async def check_slot_store(make: Callable[[], SlotStore], *, lapse_s: float = 0.05) -> tuple[str, ...]:
     """The `SlotStore` contract, one caller at a time.
 
     One slot is never held twice; a better class goes first; within a class the first to ask goes
     first, however often it asks again; a release frees a slot or a place in the queue; groups are
-    counted apart; an entry nobody refreshes lapses (about 0.2 s of real time is spent on that); two
+    counted apart; an entry nobody refreshes lapses (4 x `lapse_s` of real time is spent on that); two
     free slots serve two waiters in either order.
 
     Not checked: that two claims racing for the last slot never both take it. That needs the
     store's own concurrency and is the implementer's to prove.
+
+    Args:
+        make: Builds the store under test.
+        lapse_s: The short lease the lapse check claims with. Raise it for a store that cannot
+            keep one that short, e.g. one whose lease is rounded up to a floor.
     """
     store = make()
     is_instance("is_slot_store", store, SlotStore)
@@ -287,9 +292,9 @@ async def check_slot_store(make: Callable[[], SlotStore]) -> tuple[str, ...]:
     await store.release(group, "nobody")
     expect("load_counts", await store.load(group) == (0, 0), f"load after release = {await store.load(group)}")
 
-    expect("first_claim_holds", await claim("x", 1, g=short, lease_s=0.05) is True, "a free slot was not taken")
+    expect("first_claim_holds", await claim("x", 1, g=short, lease_s=lapse_s) is True, "a free slot was not taken")
     expect("one_slot_one_holder", await claim("y", 1, g=short) is False, "a held slot was taken twice")
-    await asyncio.sleep(0.2)
+    await asyncio.sleep(lapse_s * 4)
     expect("lease_lapses", await store.renew(short, "x", lease_s=30.0) is False, "a lapsed slot renewed")
     expect("lease_lapses", await claim("y", 1, g=short) is True, "a lapsed holder kept its slot")
     await store.release(short, "y")

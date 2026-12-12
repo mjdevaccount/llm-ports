@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from typing import Any
 
 from llm_ports._extras import extra
@@ -74,6 +74,8 @@ class ResilientModel(WrapperModel):
         judge: Classifies one request's outcome (`judge_for`).
         bound: The seconds one request may take, read when it starts; None for no per-request bound.
         reset: Called before every try, so the capture's latest facts are this try's.
+        slot: Opened around each model request, its re-sends included, and around a stream until it
+            closes. The default holds nothing: a caller that keeps one slot for its whole call.
     """
 
     def __init__(
@@ -84,12 +86,14 @@ class ResilientModel(WrapperModel):
         *,
         bound: Callable[[], float | None],
         reset: Callable[[], None],
+        slot: Callable[[], AbstractAsyncContextManager[Any]] = nullcontext,
     ) -> None:
         super().__init__(wrapped)
         self._wire = wire
         self._judge = judge
         self._bound = bound
         self._reset = reset
+        self._slot = slot
 
     async def _once[T](self, send: Callable[[], Awaitable[T]]) -> T:
         self._reset()
@@ -109,10 +113,11 @@ class ResilientModel(WrapperModel):
         model_request_parameters: ModelRequestParameters,
     ) -> ModelResponse:
         """Send one model request, re-sent while the call's wire policy allows."""
-        return await self._wire.run(
-            lambda: self._once(lambda: self.wrapped.request(messages, model_settings, model_request_parameters)),
-            self._judge,
-        )
+        async with self._slot():
+            return await self._wire.run(
+                lambda: self._once(lambda: self.wrapped.request(messages, model_settings, model_request_parameters)),
+                self._judge,
+            )
 
     @asynccontextmanager
     async def request_stream(
@@ -128,14 +133,15 @@ class ResilientModel(WrapperModel):
             cm = self.wrapped.request_stream(messages, model_settings, model_request_parameters, run_context)
             return cm, await cm.__aenter__()
 
-        cm, stream = await self._wire.run(lambda: self._once(open_), self._judge)
-        try:
-            yield stream
-        except BaseException as exc:
-            if not await cm.__aexit__(type(exc), exc, exc.__traceback__):
-                raise
-        else:
-            await cm.__aexit__(None, None, None)
+        async with self._slot():
+            cm, stream = await self._wire.run(lambda: self._once(open_), self._judge)
+            try:
+                yield stream
+            except BaseException as exc:
+                if not await cm.__aexit__(type(exc), exc, exc.__traceback__):
+                    raise
+            else:
+                await cm.__aexit__(None, None, None)
 
 
 __all__: list[str] = []

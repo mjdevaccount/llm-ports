@@ -568,7 +568,8 @@
   "RetryRule",
   "SharedLimiter",
   "SlotWaitExceeded",
-  "WirePolicy"
+  "WirePolicy",
+  "group_slots"
  ],
  "llm_ports.call.roles": [
   "CITING_MODES",
