@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.22.0] - 2026-12-12
+
 ### Added
 
 - `call.resilience.group_slots`: per-model facts as limiter groups and their counts, the rule
