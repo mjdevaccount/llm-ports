@@ -31,7 +31,7 @@ from claude_agent_sdk import (
     UserMessage,
 )
 
-from llm_ports.adapters.claude_agent_sdk import RESERVED, AgentSdkChat
+from llm_ports.adapters.claude_agent_sdk import RESERVED, AgentSdkChat, session_lost
 from llm_ports.ports import (
     ChatRequest,
     Finished,
@@ -43,6 +43,7 @@ from llm_ports.ports import (
     TextDelta,
     ToolCallFinished,
     ToolCallStarted,
+    failure,
 )
 from llm_ports.testing import conformance as cf
 from llm_ports.testing._chat import Turn
@@ -397,3 +398,15 @@ async def test_a_successful_result_that_ended_its_turn_is_ok() -> None:
 
     _, res = await _events(AgentSdkChat(query=query), _req())
     assert res.outcome == "ok" and res.value == "done"
+
+
+def test_session_lost_reads_only_the_exit_a_resume_gives_before_any_output() -> None:
+    def ended(kind: Any, **kw: Any) -> Generated[Any]:
+        f = failure(kind, **kw)
+        return Generated(value=None, outcome=f.outcome, failure=f)
+
+    assert session_lost(ended("server", provider_code="exit_code=1"))
+    assert not session_lost(ended("server", provider_code="exit_code=1", in_stream=True))
+    assert not session_lost(ended("server", provider_code="exit_code=2"))
+    assert not session_lost(ended("transport"))
+    assert not session_lost(Generated(value="ok", outcome="ok"))
