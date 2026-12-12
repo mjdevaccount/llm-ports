@@ -68,6 +68,10 @@ that queue at all.
 - `PydanticAIEmbedder` and `HttpReranker` take `limiter=`, `group=` and `priority=` at
   construction: an embedder holds one slot per batch, a reranker one per call. Neither port's
   request carries a priority, so the class is the adapter instance's.
+- A chat takes a slot per model request, not per call (2.22.0): it is given back while the tools
+  run. Held for the call, one slow tool kept the whole group waiting, and a tool that called its
+  own group waited for its caller. A chat with many steps can lose its place between two of them
+  to a better class.
 - `check_slot_store` runs one caller at a time. It does not prove that two claims racing for the
   last slot never both win; a store's author proves that against the store.
 - `slot_lost` is emitted when a renewal finds the lease gone. The call is not cancelled: the

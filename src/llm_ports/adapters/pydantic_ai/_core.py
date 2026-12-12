@@ -176,9 +176,18 @@ class AdapterCore[R]:
         return WireRetry(policy or self._policy, model=model, deadline_at=deadline_at, emit=self._emit, label=label)
 
     def _resilient(
-        self, model: Model, policy: WirePolicy | None, name: str, clocks: Deadline, cap: CaptureLike
+        self,
+        model: Model,
+        policy: WirePolicy | None,
+        name: str,
+        clocks: Deadline,
+        cap: CaptureLike,
+        slot: Callable[[], AbstractAsyncContextManager[Any]] = contextlib.nullcontext,
     ) -> Model:
-        """`model` behind the call's wire retry: the running call's, else a fresh one for this run."""
+        """`model` behind the call's wire retry: the running call's, else a fresh one for this run.
+
+        `slot` is opened around each model request; the default suits a call that holds one throughout.
+        """
         wire = WIRE.get() or self._wire(policy, name, None, "")
 
         def bound() -> float | None:
@@ -190,7 +199,7 @@ class AdapterCore[R]:
                 cap.last = None
 
         return ResilientModel(
-            model, wire, judge_for(cap, extra=self._extra, gated=self._gated), bound=bound, reset=reset
+            model, wire, judge_for(cap, extra=self._extra, gated=self._gated), bound=bound, reset=reset, slot=slot
         )
 
     def _facts(self, cap: CaptureLike, messages: Sequence[Any]) -> Facts:

@@ -15,6 +15,7 @@ from pydantic_ai.messages import (
     ModelResponse,
     RetryPromptPart,
     TextPart,
+    ToolCallPart,
     ToolReturnPart,
 )
 from pydantic_ai.models import Model
@@ -215,6 +216,82 @@ async def test_a_slot_wait_past_its_bound_is_rate_limited() -> None:
     hold.set()
     assert second.failure is not None and second.failure.provider_code == "local_limiter"
     assert (await first).value == "first"
+
+
+class Counting:
+    """A limiter that says who holds what: one entry per grant, and how many are held right now."""
+
+    def __init__(self, *waits: float) -> None:
+        self.waits = list(waits)
+        self.held = 0
+        self.log: list[str] = []
+
+    @asynccontextmanager
+    async def slot(self, group: str, priority: str = "standard") -> AsyncIterator[float]:
+        self.held += 1
+        self.log.append("take")
+        try:
+            yield self.waits.pop(0)
+        finally:
+            self.held -= 1
+            self.log.append("give")
+
+
+@pytest.mark.parametrize("streamed", [True, False])
+async def test_each_model_request_takes_its_own_slot_and_a_tool_runs_with_none(streamed: bool) -> None:
+    lim = Counting(1.5, 0.25)
+
+    async def tool(_a: Mapping[str, Any]) -> ToolOutput:
+        lim.log.append(f"tool held={lim.held}")
+        return ToolOutput("x")
+
+    async def once(_m: list[ModelMessage], _i: AgentInfo) -> ModelResponse:
+        return replies.pop(0)
+
+    replies = [ModelResponse(parts=[ToolCallPart("t", {"x": "1"}, "c1")]), ModelResponse(parts=[TextPart("done")])]
+    model = _turns(_call("t", {"x": "1"}), "done") if streamed else FunctionModel(once)
+    chat = PydanticAIChat(model, policy=NONE, limiter=lim)
+    res = await chat.chat(_req(tools=(Tool("t", "t", OBJ, tool),), streamed=streamed))
+    assert res.value == "done"
+    assert lim.log == ["take", "give", "tool held=0", "take", "give"]
+    assert res.stamp["limiter_wait_s"] == 1.75, "the waits of both requests"
+
+
+async def test_a_tool_can_call_the_group_its_chat_runs_on() -> None:
+    # one slot: held for the whole call, the inner chat would wait for its own caller until the deadline
+    lim = LocalLimiter({"g": 1})
+
+    async def tool(_a: Mapping[str, Any]) -> ToolOutput:
+        inner = PydanticAIChat(_turns("inner"), policy=NONE, limiter=lim)
+        return ToolOutput(str((await inner.chat(_req(concurrency_group="g", timeout_s=2.0))).value))
+
+    chat = PydanticAIChat(_turns(_call("t", {"x": "1"}), "outer"), policy=NONE, limiter=lim)
+    evs, res = await _events(chat, _req(concurrency_group="g", tools=(Tool("t", "t", OBJ, tool),)))
+    assert res.value == "outer"
+    assert [e.output.content for e in evs if isinstance(e, ToolCallFinished)] == ["inner"]
+
+
+async def test_a_later_request_whose_slot_never_comes_keeps_what_the_call_produced() -> None:
+    lim = LocalLimiter({"g": 1}, max_wait_s=0.01)
+    release = asyncio.Event()
+    others: list[asyncio.Task[None]] = []
+
+    async def hold() -> None:
+        async with lim.slot("g"):
+            await release.wait()
+
+    async def tool(_a: Mapping[str, Any]) -> ToolOutput:
+        others.append(asyncio.create_task(hold()))
+        await asyncio.sleep(0)
+        return ToolOutput("x")
+
+    chat = PydanticAIChat(_turns(_call("t", {"x": "1"}), "never"), policy=NONE, limiter=lim)
+    res = await chat.chat(_req(concurrency_group="g", tools=(Tool("t", "t", OBJ, tool),)))
+    release.set()
+    await asyncio.gather(*others)
+    assert res.failure is not None
+    assert (res.failure.kind, res.failure.provider_code) == ("rate_limited", "local_limiter")
+    assert [m.role for m in res.messages] == ["assistant", "tool"]
 
 
 async def test_closing_the_stream_cancels_the_call() -> None:

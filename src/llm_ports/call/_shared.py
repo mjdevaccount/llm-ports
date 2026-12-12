@@ -37,6 +37,20 @@ from llm_ports.observability import EventHook, guarded_events
 from llm_ports.ports import Priority, SlotStore, SlotWaitExceeded, priority_rank
 
 
+def group_slots(slots: Mapping[str, tuple[str | None, int | None]]) -> dict[str, int]:
+    """Per-model facts, model key to `(group, slots)`, as limiter groups and their counts.
+
+    A model's group is its `group`, else its key; a group's count is the smallest any of its models
+    states. A model that states no slots adds nothing, so its group is unlimited unless another names it.
+    """
+    out: dict[str, int] = {}
+    for key, (group, n) in slots.items():
+        if n is not None:
+            g = group or key
+            out[g] = min(out.get(g, n), n)
+    return out
+
+
 class SharedLimiter:
     """The cross-process `Limiter`: at most `slots[group]` calls at once per group, across a `SlotStore`.
 
@@ -180,4 +194,4 @@ class SharedLimiter:
         self._emit(logging.WARNING, name, fields)
 
 
-__all__ = ["SharedLimiter"]
+__all__ = ["SharedLimiter", "group_slots"]
