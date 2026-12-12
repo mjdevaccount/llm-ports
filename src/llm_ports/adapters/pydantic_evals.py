@@ -28,6 +28,11 @@ so this adapter imports no other). Before 1.31 the judge was the one adapter out
 429 from a one-slot server ended the sample. An unreadable verdict (`verdict_of`'s ValueError) is
 `internal` and never retried.
 
+A `limiter=` counts the judge with every other call to its model: one slot per `judge` call, taken
+inside the deadline and kept across its re-sends, in the group and under the priority the role's
+generations use (ADR-0088). A judge without one is a call the shared count does not see, and a
+server at its cap refuses it while the counted calls take turns.
+
 Invariants:
     - `PydanticEvalsJudge.judge` raises when the judging model could not answer, as the port
       requires; the caller decides what an unjudged sample means.
@@ -42,15 +47,15 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import AbstractAsyncContextManager
+from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from typing import Any, cast
 
 from llm_ports._extras import extra
 from llm_ports.adapters._classify import Classifier, WireFacts, classify_core
-from llm_ports.call.models import translate_settings
+from llm_ports.call.models import ModelInfo, translate_settings
 from llm_ports.call.roles import Role
 from llm_ports.observability import EventHook, guarded_events
-from llm_ports.ports import JudgeVerdict, WirePolicy
+from llm_ports.ports import JudgeVerdict, Limiter, SlotWaitExceeded, WirePolicy
 from llm_ports.ports.outcomes import exception_chain
 
 with extra("evals"):
@@ -157,8 +162,11 @@ class PydanticEvalsJudge:
         model: A fixed pydantic-ai `Model`.
         model_for: A per-request model factory (the caller's transport).
         policy: How a failed judge request is re-sent; None is `WirePolicy.default()`.
-        deadline_s: The seconds one `judge` call may spend, retry waits included; a wait that
-            would end past it is not taken. None for no bound (the caller's own timeout rules).
+        deadline_s: The seconds one `judge` call may spend, the wait for a slot and the retry
+            waits included; a retry wait that would end past it is not taken. None for no bound
+            (the caller's own timeout rules).
+        limiter: Caps the calls in flight per group; None sends without waiting. The group is the
+            role's model group, else its model name; the priority is the role's.
         extra: Classifiers consulted before the shared table, in order.
         on_event: Receives `llm_wire_retry` / `llm_deadline_expired`; without one they go to the
             stdlib logger `llm_ports.adapters.pydantic_evals`.
@@ -175,6 +183,7 @@ class PydanticEvalsJudge:
         model_for: JudgeModelFor | None = None,
         policy: WirePolicy | None = None,
         deadline_s: float | None = None,
+        limiter: Limiter | None = None,
         extra: Sequence[Classifier] = (),
         on_event: EventHook | None = None,
     ) -> None:
@@ -185,6 +194,7 @@ class PydanticEvalsJudge:
         self._model_for = model_for
         self._policy = policy if policy is not None else WirePolicy.default()
         self._deadline_s = deadline_s
+        self._limiter = limiter
         self._extra = tuple(extra)
         self._emit: EventHook = guarded_events(on_event, "llm_ports.adapters.pydantic_evals")
 
@@ -204,8 +214,9 @@ class PydanticEvalsJudge:
         Raises:
             ValueError: When the reply lacks a score or a verdict, or its reason is unreadable
                 (`verdict_of`).
+            SlotWaitExceeded: When no slot came free within the limiter's bound or `deadline_s`.
 
-        Rationale: ADR-0001.
+        Rationale: ADR-0001, ADR-0088.
         """
         inputs = judge_inputs(prompt, images)
         loop = asyncio.get_running_loop()
@@ -213,7 +224,25 @@ class PydanticEvalsJudge:
         wire = WireRetry(
             self._policy, model=self.model_name, deadline_at=deadline_at, emit=self._emit, label=self._role.name
         )
-        return await wire.run(lambda: self._once(inputs, output, rubric), self._classify)
+        async with AsyncExitStack() as held:
+            if self._limiter is not None:
+                await self._take_slot(held, self._limiter, wire, deadline_at)
+            return await wire.run(lambda: self._once(inputs, output, rubric), self._classify)
+
+    async def _take_slot(
+        self, held: AsyncExitStack, limiter: Limiter, wire: WireRetry, deadline_at: float | None
+    ) -> None:
+        """Enter the role's slot on `held`; only the wait for it is bounded by the deadline."""
+        info = self._info()
+        group = self.model_name if info is None else (info.group or info.key)
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        try:
+            async with asyncio.timeout_at(deadline_at):
+                await held.enter_async_context(limiter.slot(group, self._role.resolved_priority))
+        except TimeoutError:
+            wire.expire("slot")
+            raise SlotWaitExceeded(group, loop.time() - started) from None
 
     async def _once(self, inputs: str | list[Any], output: Any, rubric: str) -> JudgeVerdict:
         """One judge request: a fresh model from the source per try, so each try is its own request."""
@@ -235,6 +264,11 @@ class PydanticEvalsJudge:
                 break
         return classify_core(outcome, WireFacts(headers=headers), extra=self._extra), headers
 
+    def _info(self) -> ModelInfo | None:
+        """The table's facts about the judge's model; None when the role overrides its tier's model."""
+        info = self._role.resolved_tier.info
+        return None if info is not None and self._role.model not in (None, info.id) else info
+
     def _settings(self) -> dict[str, Any]:
         """The role's settings, with `thinking` spelled the way the judge's model takes it.
 
@@ -244,10 +278,7 @@ class PydanticEvalsJudge:
         "token limit exceeded" (1.26.1). A role whose model override is not its tier's model has
         no `ModelInfo` here, so its settings pass through unchanged.
         """
-        info = self._role.resolved_tier.info
-        if info is not None and self._role.model not in (None, info.id):
-            info = None
-        return translate_settings(self._role.model_settings(), info)[0]
+        return translate_settings(self._role.model_settings(), self._info())[0]
 
     async def _run(self, model: Model, inputs: str | list[Any], output: Any, rubric: str) -> JudgeVerdict:
         judge = LLMJudge(

@@ -4,7 +4,8 @@
 the facts the wire showed (`WireFacts`). The order is fixed, and the first match wins:
 
 1. `extra` classifiers, in order: gateway-specific knowledge lives there, not in this table.
-2. An exception of a `gated` type anywhere in the chain is `gated`; an HTTP client's
+2. An exception of a `gated` type anywhere in the chain is `gated`; a `SlotWaitExceeded` is
+   `rate_limited` with `provider_code="local_limiter"` (no slot came free, so nothing was sent); an HTTP client's
    `InvalidURL` or `UnsupportedProtocol` anywhere in the chain is `internal` (`CALLER_CONFIG_ERRORS`:
    the caller's URL could not be sent, so no request left and no backend is at fault).
 3. `asyncio.CancelledError` is never classified: it is re-raised, before even step 1 sees it.
@@ -49,7 +50,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Protocol
 
-from llm_ports.ports import Failure, FailureKind, Phase, UnifiedFinish, failure
+from llm_ports.ports import Failure, FailureKind, Phase, SlotWaitExceeded, UnifiedFinish, failure
 from llm_ports.ports.outcomes import REASON_MAX, exception_chain, failure_reason
 
 #: The longest provider error message `WireFacts` keeps, in characters.
@@ -329,6 +330,8 @@ def classify_core(
     for e in chain:
         if gated and isinstance(e, gated):
             return failure("gated", reason=str(e)[:REASON_MAX] or type(e).__name__)
+        if isinstance(e, SlotWaitExceeded):  # nothing was sent: the caller's own limiter was full
+            return failure("rate_limited", provider_code="local_limiter", reason=str(e))
     got = _caller_config(chain)
     if got is not None:
         return got
