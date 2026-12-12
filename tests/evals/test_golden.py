@@ -92,7 +92,36 @@ class TestFire:
         outs = await _fire(StubGenerator(down), on_event=lambda lv, ev, f: events.append((lv, ev, f)))
         assert {o["verdict"] for o in outs.values()} == {"error"}
         assert outs["g-1"]["reason"] == "wire down" and outs["g-1"]["scores"] == []
-        assert [(lv, ev, f["outcome"]) for lv, ev, f in events] == [(logging.INFO, "golden_item", "unavailable")] * 2
+        assert [(lv, ev, f["outcome"]) for lv, ev, f in events] == [(logging.INFO, "golden_item", "unavailable")]
+
+    async def test_a_dead_model_server_costs_the_calls_in_flight_not_one_per_item(self) -> None:
+        def down(req: GenRequest, _out: type[Any]) -> Any:
+            return Generated(value=None, outcome="unavailable", model=req.model, reason="wire down")
+
+        gen = StubGenerator(down)
+        items = [{**ITEMS[0], "id": f"g-{n}"} for n in range(1, 9)]
+        outs = await golden.fire(
+            items, role=ROLE, pack=PACK, source=PACK.source, output=_output, generator_for=lambda: (gen, [])
+        )
+        assert 1 <= len(gen.requests) <= golden.PARALLEL, "the run stops at the first unanswered call"
+        assert list(outs) == [it["id"] for it in items], "every item still has a result, in item order"
+        sent = [o for o in outs.values() if o["outcome"] == "unavailable"]
+        unsent = [o for o in outs.values() if o["outcome"] == "not_run"]
+        assert (len(sent), len(unsent)) == (len(gen.requests), len(items) - len(gen.requests))
+        assert {o["verdict"] for o in unsent} == {"error"} and {tuple(o["attempts"]) for o in unsent} == {()}
+        assert {o["reason"] for o in unsent} == {f"{golden.NOT_SENT}: unavailable: wire down"}
+        assert golden.unanswered(outs) == sent, "an unsent item is not counted as the model's silence"
+
+    async def test_a_bad_reply_does_not_stop_the_run(self) -> None:
+        def refused(req: GenRequest, _out: type[Any]) -> Any:
+            return Generated(value=None, outcome="refused", model=req.model, reason="no")
+
+        gen = StubGenerator(refused)
+        items = [{**ITEMS[0], "id": f"g-{n}"} for n in range(1, 7)]
+        outs = await golden.fire(
+            items, role=ROLE, pack=PACK, source=PACK.source, output=_output, generator_for=lambda: (gen, [])
+        )
+        assert len(gen.requests) == len(items) and {o["outcome"] for o in outs.values()} == {"refused"}
 
     async def test_a_consumer_facade_replaces_the_call_path(self) -> None:
         seen: list[str] = []
@@ -102,7 +131,8 @@ class TestFire:
             return Generated(value=REPLY, outcome="gated", model="m", reason="switched off")
 
         outs = await _fire(StubGenerator(REPLY), generate=facade)
-        assert len(seen) == 2 and {o["verdict"] for o in outs.values()} == {"gated"}
+        assert len(seen) == 1 and outs["g-1"]["verdict"] == "gated", "the facade's refusal stops the run"
+        assert outs["g-2"]["outcome"] == "not_run"
 
 
 class TestGrade:

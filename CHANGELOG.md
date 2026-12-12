@@ -13,6 +13,12 @@ All notable changes to this project are documented here. The format is based on
   `__cause__`. It used to raise the `ExceptionGroup`, so a caller's `except SomeError` around a
   loop it had moved onto `run` stopped matching. (ADR-0087)
 
+- `evals.golden.fire` (and `fire_pack`) run through `call.batch.run`: the first item the model
+  never answered (`gated`, `unavailable`) stops the run. A model server that was down used to cost
+  one full call, retries included, for every golden item. An item the run never sent still has a
+  result: `outcome` is `not_run`, `verdict` is `error`, and `reason` starts with `golden.NOT_SENT`.
+  `fire_pack`'s `could_not_run` reason ends with `; N not sent` when there were any.
+
 ### Fixed
 
 - `call.batch.run`: a call that ended cancelled, with nothing cancelling the run, left its item
