@@ -219,7 +219,9 @@ class TestGrade:
                 return await super().judge_claim(ask, facts, context=context)
 
         own = (Fact("R1", "risk: high"),)
-        await cj.grade('{"risk": "high"}', "", judge=Recorder(lambda a: {"label": "supported"}), policy=POLICY, facts=own)
+        await cj.grade(
+            '{"risk": "high"}', "", judge=Recorder(lambda a: {"label": "supported"}), policy=POLICY, facts=own
+        )
         assert seen == [own]
 
 
