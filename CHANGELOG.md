@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.20.0] - 2026-12-12
+
 ### Changed
 
 - `call.batch.run` raises what `call` raised, as itself, with the task group that carried it as
